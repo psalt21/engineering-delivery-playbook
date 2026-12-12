@@ -1,10 +1,12 @@
 # Engineering Delivery Playbook
 
+[![CI](https://github.com/psalt21/engineering-delivery-playbook/actions/workflows/ci.yml/badge.svg)](https://github.com/psalt21/engineering-delivery-playbook/actions/workflows/ci.yml)
+
 **This is not theory.** It is the delivery system I run, backed by a custom API-first delivery tracker I built to enforce it in software.
 
 **It manages people and AI tools the same way:** written specs, automated quality gates, recorded proof of behavior, and human approval at the points that matter.
 
-**AI tools such as Grok Bot work as accountable individual contributors.** They are taught the tracker's API rules, and the API enforces the gates instead of hoping a prompt gets obeyed.
+**Autonomous AI assistants such as Grok Bot and cloud coding agents work as accountable individual contributors.** They are taught the tracker's API rules, and the API enforces the gates instead of hoping a prompt gets obeyed.
 
 ---
 
@@ -117,11 +119,23 @@ The key design choice is that **the rules live in the API, not in the prompt.** 
 | [`pr-review-gates.md`](templates/pr-review-gates.md) | Automated and human review gates for a PR |
 | [`tracker-webhook-contract.md`](templates/tracker-webhook-contract.md) | Conceptual webhook payloads, handler flow, and API gate checks |
 
+## Reference implementation
+
+[`examples/gate-engine/`](examples/gate-engine/) is a small TypeScript implementation of the gate rules, with unit tests run in CI. It covers the typed lane state machine, structured `PRECONDITION_FAILED` and `UNAUTHORIZED_ACTOR` rejections, and webhook idempotency with self-trigger loop prevention.
+
+## Trade-offs & When to Bend the Rules
+
+No process fits every situation. These are the exceptions I plan for, and the guardrails that keep them from becoming loopholes:
+
+- **Non-UI & backend-only changes:** A recorded UI walkthrough isn't forced onto a pure migration, refactor, or API-only fix. The Prove-It gate accepts automated test output, API curl/diff traces, or query plans as the required evidence instead.
+- **Emergency hotfixes (break-glass):** Production outages can't always wait for a full lifecycle cycle. A break-glass path lets an on-call engineer ship immediately, while the ticket is automatically flagged for mandatory post-hoc code review and regression test coverage within 24 hours.
+- **Preventing AI self-grading:** The same agent session that wrote the implementation never approves its own review or QA gate. Builder, code/security reviewer, and QA roles stay separated, with human sign-off on every irreversible boundary.
+
 ## Adapting this
 
 Small teams can merge stages. Regulated environments may add gates such as formal security sign-off. What carries over: each gate answers one question and is owned by whoever is best placed to answer it.
 
-This repository contains the process and reusable templates only. It contains no company code, tooling, or data.
+This repository contains the process, reusable templates, and a small, sanitized TypeScript [reference implementation of the gate engine](examples/gate-engine/). It contains no proprietary company code, tooling, or data.
 
 ## License
 

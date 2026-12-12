@@ -5,7 +5,7 @@ A generic sketch of how a custom API-first delivery tracker can drive AI agent a
 ## Principles
 
 - **Events say what changed; the API says what is true.** Automation re-reads ticket state through the REST API before acting.
-- **Handlers are idempotent.** Each event carries a unique ID, and a handler records the IDs it has processed.
+- **Handlers are idempotent.** Each event carries a unique ID. A handler claims that ID atomically before doing any work, so a retry or a parallel delivery cannot start a second run.
 - **Actors are attributed.** Every transition records whether a human or an automation made it.
 - **The tracker owns the gates.** Agents request transitions. The tracker decides whether preconditions are met.
 
@@ -27,8 +27,8 @@ A generic sketch of how a custom API-first delivery tracker can drive AI agent a
   "ticket": {
     "id": "TICKET-000",
     "title": "Example feature",
-    "from_lane": "In Progress",
-    "to_lane": "Ready for Review"
+    "from_lane": "Ready for Review",
+    "to_lane": "Ready for Code Review"
   },
   "actor": {
     "type": "human",
@@ -46,18 +46,31 @@ A generic sketch of how a custom API-first delivery tracker can drive AI agent a
 
 ## Handler flow
 
+The handler acknowledges quickly and does the slow work in the background. Agent runs take minutes; holding the webhook connection open that long invites timeouts, and a timeout invites a retry, which would start a duplicate run.
+
 ```text
 receive event
-  -> verify signature
-  -> if event_id already processed: acknowledge and stop
-  -> GET ticket from REST API
-  -> if current state no longer matches the event: acknowledge and stop
-  -> if actor is this automation and the rule is not re-entrant: stop
-  -> dispatch the coding, review, or QA run for this lane
-  -> post structured comment and attach artifacts through the API
-  -> request the next transition (the tracker enforces preconditions)
-  -> record event_id as processed
+  1. verify the HMAC-SHA256 signature and timestamp freshness
+       -> invalid or stale: return 401 Unauthorized and stop
+  2. atomically claim event_id in durable storage
+       INSERT INTO webhook_events (event_id) VALUES (...) ON CONFLICT DO NOTHING
+       -> already present: return 200 OK and stop
+  3. check actor and loop rules
+       -> emitted by this automation's own actor, or a non-triggering lane:
+          return 200 OK and stop
+  4. return 202 Accepted immediately and enqueue the coding, review, or QA run
+
+background worker
+  5. re-read the ticket through the REST API
+       -> current state no longer matches the event: stop
+  6. execute the coding, review, or QA run
+  7. post structured evidence and a comment through the tracker API
+  8. request the next lane transition
+       -> 409 Conflict or 422 PRECONDITION_FAILED: post the missing
+          requirements as a comment; do not retry until they are met
 ```
+
+Claiming `event_id` up front, rather than recording it after the run finishes, is what makes retries safe: a redelivery that arrives while the first run is still in progress finds the ID already claimed and stops.
 
 ## API gate checks
 
