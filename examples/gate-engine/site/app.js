@@ -1,20 +1,19 @@
-// Live Ticket Simulator. A thin renderer: every rule decision comes from the compiled
-// gate-engine.js (via simulator.js), never from this file.
-import { EVIDENCE_KINDS } from "./gate-engine.js";
+// v3: 3-Step Guided Story + optional sandbox. A thin renderer: every rule decision
+// comes from the compiled gate-engine.js via simulator.js, never from this file.
+import { EVIDENCE_KINDS, LANES } from "./gate-engine.js";
 import {
-  ACTORS,
   EVIDENCE_PRODUCERS,
-  PIPELINE,
   ROLE_LABELS,
   Simulation,
   TICKET_ID,
-  TICKET_TITLE,
-  stageActions,
 } from "./simulator.js";
+
+const TICKET_LABEL = "Fix billing CSV export";
+const README_URL = "https://github.com/psalt21/engineering-delivery-playbook/blob/main/README.md";
 
 const $ = (id) => document.getElementById(id);
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, reduceMotion ? Math.min(ms, 120) : ms));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, reduceMotion ? Math.min(ms, 80) : ms));
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -22,7 +21,8 @@ function el(tag, props = {}, ...children) {
     if (value === undefined || value === null || value === false) continue;
     if (key === "class") node.className = value;
     else if (key === "text") node.textContent = value;
-    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (key === "html") node.innerHTML = value; // only used with our own static strings
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), onClick(value));
     else node.setAttribute(key, value === true ? "" : String(value));
   }
   for (const child of children.flat()) {
@@ -31,6 +31,7 @@ function el(tag, props = {}, ...children) {
   }
   return node;
 }
+const onClick = (fn) => (e) => fn(e);
 
 /** Render JSON with light syntax colouring, using text nodes only. */
 function renderJson(target, value) {
@@ -74,300 +75,81 @@ themeBtn.addEventListener("click", () => {
 syncThemeButton();
 
 // ---------------------------------------------------------------------------
-// State
+// Shared state: the guided story and the sandbox drive the same ticket.
 // ---------------------------------------------------------------------------
 const sim = new Simulation();
 let role = "human";
 let busy = false;
-let runToken = 0; // bumping it cancels any running demo or auto-play
-let autoRunning = false;
-let hint = { kinds: new Set(), human: false };
-let renderedLogCount = 0;
-
-const ROLE_DESC = {
-  human: "Can cross every gate, including the human approval gates.",
-  agent: "Can prepare work and request moves, but cannot cross a human gate.",
-  ci: "Runs checks and records results, but cannot cross a human gate.",
-};
-
-const LANE_META = {
-  Backlog: { num: 1 },
-  "In Progress": { num: 2 },
-  "Ready for Review": { num: 3, badge: ["Key gate", "key"] },
-  "Ready for Code Review": { num: 4, badge: ["Human gate", "human"] },
-  "Ready to Deploy": { num: 5 },
-  Done: { num: 6, badge: ["Human gate", "human"] },
-};
+/** Story phase: s1 | s1blocked | s1proof | s2 | s2blocked | s3 | shipped */
+let phase = "s1";
+let step1Block = null;
+let step2Block = null;
+let apiBlocks = 0; // blocks the guided story hit (sandbox attempts are not counted)
+let lastOutcome = null;
 
 // ---------------------------------------------------------------------------
-// Board
+// Lane track
 // ---------------------------------------------------------------------------
+const TRACK = [
+  { lane: "In Progress", label: "In Progress" },
+  { lane: "Ready for Review", label: "Ready for Review" },
+  { lane: "Ready for Code Review", label: "Code Review" },
+  { lane: "Ready to Deploy", label: "Ready to Deploy" },
+  { lane: "Done", label: "Done" },
+];
+const track = $("track");
 const laneEls = new Map();
-const laneBodies = new Map();
-
-function makeLane(name, meta) {
-  const isRework = name === "Rework";
-  const head = el("div", { class: "lane-head" },
-    el("span", { class: "lane-num", text: isRework ? "↩" : String(meta.num) }),
-    el("span", { class: "lane-name", text: name }),
-    meta && meta.badge ? el("span", { class: "lane-badge " + meta.badge[1], text: meta.badge[0] }) : null,
+const slotEls = new Map();
+for (const t of TRACK) {
+  const slot = el("div", { class: "lane-slot" });
+  const li = el("li", { class: "step-lane", "data-lane": t.lane },
+    el("div", { class: "lane-bar", "aria-hidden": "true" }),
+    el("div", { class: "lane-label" }, el("span", { class: "lane-dot", "aria-hidden": "true" }), el("span", { text: t.label })),
+    slot,
   );
-  const body = el("div", { class: "lane-body" });
-  const lane = el("div", {
-    class: "lane" + (isRework ? " rework" : ""),
-    role: "button",
-    tabindex: "0",
-    "data-lane": name,
-    "aria-label": "Try moving " + TICKET_ID + " to " + name,
-  }, head, isRework ? el("span", { class: "lane-desc", text: "Sent back from review or deploy. Earlier approvals go stale; work restarts in In Progress." }) : null, body);
-  const go = () => { if (!busy) attemptMove(name); };
-  lane.addEventListener("click", go);
-  lane.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); }
-  });
-  laneEls.set(name, lane);
-  laneBodies.set(name, body);
-  return lane;
+  laneEls.set(t.lane, li);
+  slotEls.set(t.lane, slot);
+  track.append(li);
 }
-
-const board = $("board");
-for (const name of PIPELINE) board.append(makeLane(name, LANE_META[name]));
-$("rework-slot").append(makeLane("Rework", { badge: null }));
-
 const ticketEl = el("div", { class: "ticket", id: "ticket" },
   el("div", { class: "ticket-id mono", text: TICKET_ID }),
-  el("div", { class: "ticket-title", text: TICKET_TITLE }),
-  el("div", { class: "chips", id: "ticket-chips" }),
+  el("div", { class: "ticket-title", text: TICKET_LABEL }),
+  el("div", { class: "ticket-proof", id: "ticket-proof" }),
 );
 
-function renderBoard() {
-  const idx = PIPELINE.indexOf(sim.lane);
-  for (const [name, lane] of laneEls) {
-    const i = PIPELINE.indexOf(name);
-    lane.classList.toggle("current", name === sim.lane);
-    lane.classList.toggle("passed", sim.lane === "Done" ? i >= 0 : i >= 0 && idx >= 0 && i < idx);
-  }
-  const body = laneBodies.get(sim.lane);
-  if (body && ticketEl.parentElement !== body) body.append(ticketEl);
-
-  const chips = $("ticket-chips");
-  chips.replaceChildren();
-  if (sim.evidence.length === 0) {
-    chips.append(el("span", { class: "chip empty", text: "No evidence yet" }));
-  }
-  for (const item of sim.evidence) {
-    const p = EVIDENCE_PRODUCERS[item.kind];
-    chips.append(el("span", { class: "chip " + p.role, title: "Recorded by " + item.recordedBy.id, text: "✓ " + p.label }));
-  }
+function trackIndex(lane) {
+  if (lane === "Backlog") return -1;
+  if (lane === "Rework") return 0;
+  return TRACK.findIndex((t) => t.lane === lane);
 }
 
-function renderProgress() {
-  const pill = $("progress-pill");
-  const bar = $("progress-bar");
-  const idx = PIPELINE.indexOf(sim.lane);
-  pill.classList.toggle("rework", sim.lane === "Rework");
-  pill.classList.toggle("is-shipped", sim.lane === "Done");
-  bar.classList.toggle("is-shipped", sim.lane === "Done");
-  if (sim.lane === "Done") pill.textContent = "Shipped to Production 🎉";
-  else if (sim.lane === "Rework") pill.textContent = "Rework · back to stage 2";
-  else pill.textContent = "Stage " + (idx + 1) + " of " + PIPELINE.length + " · " + sim.lane;
-  const filled = sim.lane === "Done" ? PIPELINE.length : sim.lane === "Rework" ? 2 : idx + 1;
-  bar.replaceChildren(...PIPELINE.map((_, i) => el("span", { class: i < filled ? "on" : "" })));
+function renderTrack() {
+  const idx = trackIndex(sim.lane);
+  const onTrack = TRACK.some((t) => t.lane === sim.lane);
+  const holder = onTrack ? sim.lane : "In Progress";
+  TRACK.forEach((t, i) => {
+    const li = laneEls.get(t.lane);
+    li.classList.toggle("current", onTrack && t.lane === sim.lane);
+    li.classList.toggle("passed", i < idx || (sim.lane === "Done" && t.lane !== "Done"));
+    li.classList.toggle("shipped", sim.lane === "Done");
+    if (i < idx || sim.lane === "Done") li.classList.add("passed");
+  });
+  const slot = slotEls.get(holder);
+  if (ticketEl.parentElement !== slot) slot.append(ticketEl);
+  ticketEl.classList.toggle("shipped", sim.lane === "Done");
+  const proof = $("ticket-proof");
+  const marks = [];
+  if (sim.has("ci_passed")) marks.push("✓ CI green");
+  if (sim.has("local_prove_it")) marks.push("✓ Prove-It");
+  if (sim.has("human_prove_it_approved")) marks.push("✓ Human approved");
+  proof.replaceChildren(...marks.map((m) => el("span", { text: m })));
+  const label = TRACK.find((t) => t.lane === sim.lane);
+  $("track-now").replaceChildren("Now in ", el("strong", { text: label ? label.label : sim.lane }));
+  const off = $("track-off");
+  off.hidden = onTrack;
+  off.textContent = onTrack ? "" : TICKET_ID + " is in " + sim.lane + " (moved from the sandbox). It is shown at In Progress.";
 }
 
-// ---------------------------------------------------------------------------
-// Actions panel
-// ---------------------------------------------------------------------------
-function renderToggle() {
-  const group = $("actor-toggle");
-  group.replaceChildren();
-  for (const r of ["human", "agent", "ci"]) {
-    const b = el("button", {
-      type: "button",
-      role: "radio",
-      "data-role": r,
-      "aria-checked": String(role === r),
-      class: hint.human && r === "human" ? "needed" : "",
-      text: ROLE_LABELS[r],
-    });
-    b.addEventListener("click", () => { if (!busy) setRole(r); });
-    group.append(b);
-  }
-  $("actor-desc").textContent = ROLE_LABELS[role] + ": " + ROLE_DESC[role];
-}
-
-function setRole(next) {
-  role = next;
-  hint = { kinds: new Set(), human: false };
-  renderToggle();
-  renderActions();
-}
-
-function renderActions() {
-  const box = $("stage-actions");
-  box.replaceChildren();
-  $("move-note").textContent = "";
-  const actions = stageActions(sim.lane);
-  if (sim.lane === "Done") {
-    box.append(el("p", { class: "stage-done", text: TICKET_ID + " is shipped. Nothing left to do. Reset the ticket to try another path." }));
-  }
-  let hasMove = false;
-  for (const a of actions) {
-    if (a.step.type === "attach") {
-      const kind = a.step.kind;
-      const done = sim.has(kind);
-      const b = el("button", {
-        type: "button",
-        class: "btn" + (done ? " done" : "") + (hint.kinds.has(kind) ? " needed" : ""),
-        "data-action": a.id,
-        disabled: done,
-        text: (done ? "✓ " : "") + a.label,
-      });
-      b.addEventListener("click", () => { if (!busy) apply(() => sim.attachEvidence(kind)); });
-      box.append(b);
-    } else {
-      hasMove = true;
-      const target = a.step.target;
-      const rework = target === "Rework";
-      const b = el("button", {
-        type: "button",
-        class: "btn " + (rework ? "warn" : "primary"),
-        "data-action": a.id,
-        text: a.label,
-      });
-      b.addEventListener("click", () => { if (!busy) attemptMove(target); });
-      box.append(b);
-    }
-  }
-  if (hasMove) $("move-note").textContent = "Moves are requested by whoever you are acting as: " + ROLE_LABELS[role] + ".";
-
-  // Evidence locker: all seven artifacts, click to toggle.
-  const chips = $("locker-chips");
-  chips.replaceChildren();
-  for (const kind of EVIDENCE_KINDS) {
-    const p = EVIDENCE_PRODUCERS[kind];
-    const on = sim.has(kind);
-    const b = el("button", {
-      type: "button",
-      class: "chip-btn" + (hint.kinds.has(kind) ? " needed" : ""),
-      "data-role": p.role,
-      "data-kind": kind,
-      "aria-pressed": String(on),
-      title: on ? "Click to remove" : "Click to attach as " + p.actor.id,
-      text: (on ? "✓ " : "+ ") + p.label,
-    });
-    b.addEventListener("click", () => {
-      if (busy) return;
-      apply(() => (sim.has(kind) ? sim.removeEvidence(kind) : sim.attachEvidence(kind)));
-    });
-    chips.append(b);
-  }
-  if (hint.kinds.size > 0 && !stageActions(sim.lane).some((a) => a.step.type === "attach" && hint.kinds.has(a.step.kind))) {
-    $("locker").open = true;
-  }
-
-  renderDemoState();
-}
-
-const SETUP_LANES = ["Backlog", "In Progress", "Rework"];
-function renderDemoState() {
-  const skipOk = SETUP_LANES.includes(sim.lane);
-  const selfOk = skipOk || sim.lane === "Ready for Review";
-  $("demo-skip").disabled = !skipOk || busy;
-  $("demo-self").disabled = !selfOk || busy;
-  $("demo-replay").disabled = busy;
-  const auto = $("demo-auto");
-  auto.textContent = autoRunning ? "■ Stop auto-play" : "⚡ Auto-play happy path";
-  auto.disabled = sim.lane === "Done";
-  const notes = [];
-  if (!skipOk) notes.push("“Skip Prove-It” needs a ticket still at or before In Progress.");
-  if (!selfOk) notes.push("“Approve its own gate” needs a ticket at or before Ready for Review.");
-  $("demo-note").textContent = notes.length ? notes.join(" ") + " Reset the ticket to rerun them." : "Each demo sets the ticket up for you, then lets the API answer.";
-}
-
-// ---------------------------------------------------------------------------
-// Result card + feed
-// ---------------------------------------------------------------------------
-const resultEl = $("result");
-const ICONS = { ok: "✓", blocked: "✕", info: "i", dedupe: "⧉" };
-
-function fixText(o) {
-  if (o.tone !== "blocked") return "";
-  if (o.needsHuman) return "Fix: switch “Acting as” to Human, then try again.";
-  if (o.missing.length > 0) {
-    const names = o.missing.map((k) => EVIDENCE_PRODUCERS[k].action + " (" + ROLE_LABELS[EVIDENCE_PRODUCERS[k].role] + ")");
-    return "Fix: " + names.join(" + ") + ". The needed buttons are highlighted.";
-  }
-  return "Fix: lanes are crossed in order. Use the “Move to…” button for the next lane.";
-}
-
-function present(o, scroll = true) {
-  resultEl.className = "result tone-" + o.tone;
-  $("result-icon").textContent = ICONS[o.tone] ?? "i";
-  $("result-title").textContent = o.headline;
-  $("result-detail").textContent = o.detail;
-  const fix = fixText(o);
-  $("result-fix").hidden = fix === "";
-  $("result-fix").textContent = fix;
-  renderJson($("result-json"), o.raw);
-  if (!reduceMotion) {
-    resultEl.animate([{ transform: "scale(.985)", opacity: 0.4 }, { transform: "none", opacity: 1 }], { duration: 280, easing: "ease-out" });
-  }
-  if (scroll && window.innerWidth < 980) resultEl.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
-}
-
-function renderFeed() {
-  const list = $("feed");
-  list.replaceChildren();
-  for (const entry of [...sim.log].reverse()) {
-    const who = entry.who;
-    const label = who === "api" ? "API Gate" : ROLE_LABELS[who];
-    list.append(el("li", { class: "k-" + entry.kind + (entry.n > renderedLogCount ? " fresh" : "") },
-      el("span", { class: "pill " + who, text: label }),
-      el("span", { class: "summary", text: entry.summary }),
-      el("span", { class: "n", text: "#" + entry.n }),
-    ));
-  }
-  renderedLogCount = sim.log.length;
-  const s = sim.stats;
-  fillStats($("feed-stats"), [
-    ["Gates passed", s.gatesPassed, "good"],
-    ["Blocked by API", s.blocked, "bad"],
-    ["Runs started", s.runsDispatched, ""],
-    ["Duplicates caught", s.duplicatesSuppressed, "info"],
-  ]);
-}
-
-function fillStats(dl, rows) {
-  dl.replaceChildren(...rows.map(([name, value, tone]) => el("div", { class: "stat " + tone }, el("dd", { text: String(value) }), el("dt", { text: name }))));
-}
-
-function renderShipped() {
-  const shipped = $("shipped");
-  shipped.hidden = sim.lane !== "Done";
-  if (sim.lane !== "Done") return;
-  const s = sim.stats;
-  fillStats($("shipped-stats"), [
-    ["Gates passed", s.gatesPassed, "good"],
-    ["Attempts blocked by the API", s.blocked, "bad"],
-    ["Webhooks received", s.webhooksReceived, ""],
-    ["Duplicates suppressed", s.duplicatesSuppressed, "info"],
-  ]);
-  $("shipped-note").textContent = s.runsDispatched + " automation runs started, " + s.otherSuppressed + " events ignored by the loop and lane guards.";
-}
-
-function confetti() {
-  if (reduceMotion) return;
-  const box = $("confetti");
-  const colors = ["#ff922b", "#7ee2b0", "#9cc8ff", "#cbb6ff", "#ffd43b"];
-  box.replaceChildren(...Array.from({ length: 36 }, (_, i) => el("i", {
-    style: "left:" + ((i * 97) % 100) + "%;background:" + colors[i % colors.length] + ";animation-delay:" + ((i % 9) * 0.07).toFixed(2) + "s",
-  })));
-}
-
-// ---------------------------------------------------------------------------
-// Motion
-// ---------------------------------------------------------------------------
 function flip(first) {
   if (reduceMotion) return;
   const last = ticketEl.getBoundingClientRect();
@@ -378,171 +160,420 @@ function flip(first) {
 }
 
 function shake() {
-  if (reduceMotion) return;
-  ticketEl.animate(
-    [0, -9, 9, -7, 7, -3, 3, 0].map((x) => ({ transform: "translateX(" + x + "px)" })),
-    { duration: 480, easing: "ease-in-out" },
+  ticketEl.classList.remove("blocked");
+  void ticketEl.offsetWidth;
+  ticketEl.classList.add("blocked");
+}
+
+// ---------------------------------------------------------------------------
+// Story card pieces
+// ---------------------------------------------------------------------------
+function stepRow(n) {
+  return el("div", { class: "step-row" },
+    el("span", { class: "step-pill", text: "Step " + n + " of 3" }),
+    el("span", { class: "step-dots", "aria-hidden": "true" }, [1, 2, 3].map((i) => el("i", { class: i <= n ? "on" : "" }))),
   );
 }
 
-function flashLane(name) {
-  const lane = laneEls.get(name);
-  if (!lane) return;
-  lane.classList.remove("reject");
-  void lane.offsetWidth;
-  lane.classList.add("reject");
+function previewBar(text) {
+  return el("div", { class: "preview-bar" },
+    el("span", { class: "dots", "aria-hidden": "true" }, el("i"), el("i"), el("i")),
+    el("span", { text }),
+  );
+}
+
+function message(kind, who, time, text) {
+  const initials = kind === "agent" ? "AI" : kind === "human" ? "You" : "⚙";
+  return el("div", { class: "msg" },
+    el("span", { class: "avatar " + kind, "aria-hidden": "true", text: initials }),
+    el("div", { class: "bubble" },
+      el("div", { class: "who" }, el("b", { text: who }), time ? el("span", { text: time }) : null),
+      el("p", { text }),
+    ),
+  );
+}
+
+function check(state, text, tag) {
+  const mark = state === "ok" ? "✓" : state === "missing" ? "✕" : "";
+  return el("li", { class: state }, el("span", { class: "mark", "aria-hidden": "true", text: mark }), el("span", { text }), tag ? el("span", { class: "tag", text: tag }) : null);
+}
+
+function videoPill() {
+  return el("div", { class: "video-pill" },
+    el("div", { class: "video-thumb", "aria-hidden": "true" }, el("span", { class: "play" })),
+    el("div", { class: "video-meta" },
+      el("span", { class: "file" }, "▶ ", el("span", { class: "mono", text: "local-prove-it.mp4" }), " · 0:45"),
+      el("span", { class: "sub", text: "CSV export verified" }),
+    ),
+    el("span", { class: "video-ok", text: "✓ Attached" }),
+  );
+}
+
+function callout(kind, title, text) {
+  return el("div", { class: "callout" + (kind === "ok" ? " ok" : ""), role: "status" },
+    el("span", { class: "callout-icon", "aria-hidden": "true", text: kind === "ok" ? "✓" : "✕" }),
+    el("div", { class: "callout-body" },
+      el("p", { class: "callout-title", text: title }),
+      el("p", { class: "callout-text", text }),
+    ),
+  );
+}
+
+function cta(label, handler, note) {
+  const b = el("button", { type: "button", class: "btn primary", id: "primary-cta", text: label });
+  b.addEventListener("click", () => { if (!busy) handler(); });
+  return el("div", { class: "cta-row" }, b, note ? el("span", { class: "cta-note", text: note }) : null);
+}
+
+function blockedTitle(o) {
+  return "Blocked by API (" + o.http + ")";
 }
 
 // ---------------------------------------------------------------------------
-// Actions
+// Story rendering
 // ---------------------------------------------------------------------------
-function renderAll() {
-  renderBoard();
-  renderProgress();
+const storyBody = $("story-body");
+let lastRenderedPhase = null;
+
+function renderStory() {
+  const swap = lastRenderedPhase !== phase;
+  const nodes = [];
+  if (phase === "s1" || phase === "s1blocked" || phase === "s1proof") {
+    nodes.push(stepRow(1),
+      el("h2", { text: "4:45 PM Friday — The AI shortcut" }),
+      el("p", { class: "narrative", text: "The AI agent finished coding the billing CSV export fix in 90 seconds and wants to hand it off for review immediately — without CI passing or a walkthrough recording." }),
+    );
+    const blocked = phase === "s1blocked";
+    const proof = phase === "s1proof";
+    nodes.push(el("div", { class: "preview" },
+      previewBar("Pull request · " + TICKET_ID + " · Fix billing CSV export"),
+      el("div", { class: "preview-body" },
+        message("agent", "AI coding agent", "4:45 PM", "Done! The CSV export fix is coded. Moving it to Ready for Review so someone can look at it."),
+        el("ul", { class: "checks" },
+          check(proof ? "ok" : "missing", "Automated tests (CI)", proof ? "passed" : "not run"),
+          check(proof ? "ok" : "missing", "Walkthrough recording (Local Prove-It)", proof ? "attached" : "missing"),
+        ),
+        proof ? videoPill() : null,
+      ),
+    ));
+    if (blocked && step1Block) {
+      nodes.push(callout("blocked", blockedTitle(step1Block),
+        "Stopped at the API: missing green CI and a Local Prove-It recording. Result: you never waste 20 minutes reviewing a broken PR."));
+      nodes.push(cta("Attach CI + 45s Prove-It video & continue →", attachProofAndContinue));
+    } else if (proof) {
+      nodes.push(cta("Continuing…", () => {}, null));
+    } else {
+      nodes.push(cta("Watch AI agent try to skip proof →", trySkipProof, "One click. The real gate engine decides."));
+    }
+  } else if (phase === "s2" || phase === "s2blocked") {
+    nodes.push(stepRow(2),
+      el("h2", { text: "The self-approval trap" }),
+      el("p", { class: "narrative", html: "Now proof is attached and the ticket sits in <strong>Ready for Review</strong>. The AI agent tries to approve its own work and push straight into <strong>Code Review</strong> without waiting for a human." }),
+    );
+    const blocked = phase === "s2blocked";
+    nodes.push(el("div", { class: "preview" },
+      previewBar("Ready for Review · waiting for a human reviewer"),
+      el("div", { class: "preview-body" },
+        videoPill(),
+        message("agent", "AI coding agent", null, "Looks good to me. I'll approve my own Prove-It and move this to Code Review."),
+        el("ul", { class: "checks" },
+          check("ok", "Automated tests (CI)", "passed"),
+          check("ok", "Walkthrough recording (Local Prove-It)", "attached"),
+          check(blocked ? "missing" : "pending", "Human sign-off on the recording", blocked ? "not given" : "waiting"),
+        ),
+      ),
+    ));
+    if (blocked && step2Block) {
+      nodes.push(callout("blocked", blockedTitle(step2Block),
+        "Stopped at the API: only a human can sign off on Ready for Review. An AI agent can build and prove work, never grade its own homework."));
+      nodes.push(cta("Step in as Human Reviewer & approve →", humanApprove));
+    } else {
+      nodes.push(cta("Watch AI agent try to self-approve →", trySelfApprove));
+    }
+  } else if (phase === "s3") {
+    nodes.push(stepRow(3),
+      el("h2", { text: "Safe to ship on Friday" }),
+      el("p", { class: "narrative", html: "Automated code review and security checks run and pass (real evidence attached), moving the ticket to <strong>Ready to Deploy</strong> — where one final human gate protects production." }),
+    );
+    nodes.push(el("div", { class: "preview" },
+      previewBar("Ready to Deploy · release checklist"),
+      el("div", { class: "preview-body" },
+        message("auto", "Automation", null, "Code review and security checks finished. Everything required is attached; production is waiting on you."),
+        el("ul", { class: "checks" },
+          check("ok", "Human approved the Prove-It recording", "human:reviewer"),
+          check("ok", "Code review approved", "attached"),
+          check("ok", "Security review passed", "attached"),
+          check("pending", "Final human approval to ship", "waiting on you"),
+        ),
+      ),
+    ));
+    nodes.push(cta("Approve & Ship to Production →", shipToProduction));
+  } else if (phase === "shipped") {
+    const blocks = apiBlocks;
+    nodes.push(el("div", { class: "shipped-hero" },
+      el("div", { class: "shipped-check", "aria-hidden": "true", text: "✓" }),
+      el("h2", { text: "Shipped cleanly — zero guesswork" }),
+      el("p", { class: "narrative", text: TICKET_ID + " reached production only after proof was attached and a human signed off at every gate that matters. The rules were enforced by the API, not by asking an agent nicely." }),
+      el("dl", { class: "value-stats" },
+        el("div", { class: "value-stat" }, el("dd", { text: "0" }), el("dt", { text: "broken PRs reviewed" })),
+        el("div", { class: "value-stat" }, el("dd", { text: "0" }), el("dt", { text: "self-approved merges" })),
+        el("div", { class: "value-stat" }, el("dd", { text: String(blocks) }), el("dt", { text: "API blocks enforced automatically" })),
+      ),
+      el("div", { class: "cta-row" },
+        (() => { const b = el("button", { type: "button", class: "btn primary", id: "replay-btn", text: "Replay 30-second walkthrough" }); b.addEventListener("click", () => { resetAll(); window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" }); }); return b; })(),
+        (() => { const b = el("button", { type: "button", class: "btn secondary", id: "open-sandbox-btn", text: "Open full sandbox" }); b.addEventListener("click", openSandbox); return b; })(),
+      ),
+      el("a", { class: "readme-link", href: README_URL, text: "Read the GitHub Playbook README →" }),
+    ));
+  }
+  storyBody.replaceChildren(...nodes);
+  storyBody.classList.remove("swap");
+  if (swap && lastRenderedPhase !== null) { void storyBody.offsetWidth; storyBody.classList.add("swap"); }
+  lastRenderedPhase = phase;
+  // While the proof animation plays, the placeholder button is disabled.
+  const p = $("primary-cta");
+  if (p && phase === "s1proof") p.disabled = true;
+}
+
+// ---------------------------------------------------------------------------
+// Story actions — each goes through the real simulator / engine.
+// ---------------------------------------------------------------------------
+function setBusy(v) { busy = v; document.body.setAttribute("aria-busy", String(v)); }
+
+async function trySkipProof() {
+  setBusy(true);
+  const out = sim.requestMove("Ready for Review", "agent");
+  lastOutcome = out;
+  renderAll();
+  if (out.tone === "blocked") {
+    step1Block = out;
+    apiBlocks++;
+    phase = "s1blocked";
+    shake();
+  }
+  renderStory();
+  renderSandbox();
+  setBusy(false);
+}
+
+async function attachProofAndContinue() {
+  setBusy(true);
+  sim.attachEvidence("ci_passed");
+  sim.attachEvidence("local_prove_it");
+  phase = "s1proof";
+  renderTrack();
+  renderStory();
+  renderSandbox();
+  await sleep(1100);
+  const first = ticketEl.getBoundingClientRect();
+  const out = sim.requestMove("Ready for Review", "agent");
+  lastOutcome = out;
+  renderTrack();
+  if (out.moved) flip(first);
+  await sleep(700);
+  phase = "s2";
+  renderAll();
+  setBusy(false);
+}
+
+async function trySelfApprove() {
+  setBusy(true);
+  const out = sim.requestMove("Ready for Code Review", "agent");
+  lastOutcome = out;
+  renderAll();
+  if (out.tone === "blocked") {
+    step2Block = out;
+    apiBlocks++;
+    phase = "s2blocked";
+    shake();
+  }
+  renderStory();
+  renderSandbox();
+  setBusy(false);
+}
+
+async function humanApprove() {
+  setBusy(true);
+  sim.attachEvidence("human_prove_it_approved");
+  let first = ticketEl.getBoundingClientRect();
+  let out = sim.requestMove("Ready for Code Review", "human");
+  lastOutcome = out;
+  renderTrack();
+  if (out.moved) flip(first);
+  renderSandbox();
+  await sleep(900);
+  // Automated code review + security checks run and pass, then automation moves it on.
+  sim.attachEvidence("code_review_approved");
+  sim.attachEvidence("security_review_passed");
+  renderTrack();
+  renderSandbox();
+  await sleep(700);
+  first = ticketEl.getBoundingClientRect();
+  out = sim.requestMove("Ready to Deploy", "agent");
+  lastOutcome = out;
+  renderTrack();
+  if (out.moved) flip(first);
+  await sleep(650);
+  phase = "s3";
+  renderAll();
+  setBusy(false);
+}
+
+async function shipToProduction() {
+  setBusy(true);
+  sim.attachEvidence("prod_health_verified");
+  const first = ticketEl.getBoundingClientRect();
+  const out = sim.requestMove("Done", "human");
+  lastOutcome = out;
+  renderTrack();
+  if (out.moved) flip(first);
+  await sleep(650);
+  phase = out.moved ? "shipped" : phase;
+  renderAll();
+  setBusy(false);
+}
+
+function openSandbox() {
+  const sb = $("sandbox");
+  sb.open = true;
+  sb.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+}
+
+// ---------------------------------------------------------------------------
+// Sandbox
+// ---------------------------------------------------------------------------
+const ROLE_DESC = {
+  human: "Can cross every gate, including the human approval gates.",
+  agent: "Can prepare work and request moves, but cannot cross a human gate.",
+  ci: "Runs checks and records results, but cannot cross a human gate.",
+};
+
+function renderToggle() {
+  const group = $("actor-toggle");
+  group.replaceChildren();
+  for (const r of ["human", "agent", "ci"]) {
+    const b = el("button", { type: "button", role: "radio", "data-role": r, "aria-checked": String(role === r), text: ROLE_LABELS[r] });
+    b.addEventListener("click", () => { role = r; renderToggle(); renderSandboxLanes(); });
+    group.append(b);
+  }
+  $("actor-desc").textContent = ROLE_LABELS[role] + ": " + ROLE_DESC[role];
+}
+
+function renderSandboxLanes() {
+  const box = $("sb-lanes");
+  box.replaceChildren();
+  for (const lane of LANES) {
+    const here = lane === sim.lane;
+    const b = el("button", { type: "button", class: "lane-btn" + (here ? " here" : ""), "data-lane": lane, text: lane, "aria-current": here ? "true" : null });
+    if (!here) b.addEventListener("click", () => { if (!busy) sandboxApply(() => sim.requestMove(lane, role)); });
+    box.append(b);
+  }
+  $("sb-move-note").textContent = "Moves are requested as " + ROLE_LABELS[role] + ".";
+
+  const chips = $("locker-chips");
+  chips.replaceChildren();
+  for (const kind of EVIDENCE_KINDS) {
+    const p = EVIDENCE_PRODUCERS[kind];
+    const on = sim.has(kind);
+    const b = el("button", {
+      type: "button", class: "chip-btn", "data-kind": kind, "aria-pressed": String(on),
+      title: on ? "Click to remove" : "Click to attach as " + p.actor.id,
+      text: (on ? "✓ " : "+ ") + p.label,
+    });
+    b.addEventListener("click", () => {
+      if (busy) return;
+      sandboxApply(() => (sim.has(kind) ? sim.removeEvidence(kind) : sim.attachEvidence(kind)));
+    });
+    chips.append(b);
+  }
+  $("demo-replay").disabled = sim.lastStatusEvent === undefined;
+}
+
+function presentSandbox(o) {
+  $("result").className = "result tone-" + o.tone;
+  $("result-title").textContent = o.headline;
+  $("result-detail").textContent = o.detail;
+  renderJson($("result-json"), o.raw);
+}
+
+function renderFeed() {
+  const list = $("feed");
+  list.replaceChildren();
+  for (const entry of [...sim.log].reverse()) {
+    const who = entry.who;
+    const label = who === "api" ? "API Gate" : ROLE_LABELS[who];
+    list.append(el("li", { class: "k-" + entry.kind },
+      el("span", { class: "pill " + who, text: label }),
+      el("span", { class: "summary", text: entry.summary }),
+      el("span", { class: "n", text: "#" + entry.n }),
+    ));
+  }
+  const s = sim.stats;
+  $("feed-stats").replaceChildren(...[
+    ["Gates passed", s.gatesPassed],
+    ["Blocked by API", s.blocked],
+    ["Runs started", s.runsDispatched],
+    ["Duplicates caught", s.duplicatesSuppressed],
+  ].map(([name, value]) => el("div", { class: "stat" }, el("dd", { text: String(value) }), el("dt", { text: name }))));
+}
+
+function renderSandbox() {
   renderToggle();
-  renderActions();
+  renderSandboxLanes();
   renderFeed();
-  renderShipped();
+  if (lastOutcome) presentSandbox(lastOutcome);
+  else {
+    $("result").className = "result tone-info";
+    $("result-title").textContent = "No request yet";
+    $("result-detail").textContent = "Run any action to see the live result.";
+    renderJson($("result-json"), { note: "Run an action to see the live gate-engine.ts response here." });
+  }
 }
 
-/** Run one simulator call, then render the new state with motion and a result card. */
-function apply(fn, target) {
+/** Sandbox actions update the shared ticket and track; the story card keeps its place. */
+function sandboxApply(fn) {
   const first = ticketEl.getBoundingClientRect();
   const out = fn();
-  hint = { kinds: new Set(out.missing), human: out.needsHuman };
-  renderAll();
+  lastOutcome = out;
+  renderTrack();
   if (out.moved) flip(first);
-  present(out);
-  if (out.tone === "blocked") {
-    shake();
-    if (target) flashLane(target);
-  }
-  if (out.moved && out.moved.to === "Done") confetti();
+  if (out.tone === "blocked" && out.code) shake();
+  renderSandbox();
   return out;
 }
 
-function attemptMove(target) {
-  if (target === sim.lane) {
-    present({ tone: "info", headline: TICKET_ID + " is already in " + target + ".", detail: "Pick a different lane, or use the stage buttons.", missing: [], needsHuman: false, raw: { note: "No API call made." }, entries: [] });
-    return;
-  }
-  return apply(() => sim.requestMove(target, role), target);
-}
+$("demo-skip").addEventListener("click", () => { if (!busy) sandboxApply(() => sim.requestMove("Ready for Review", "agent")); });
+$("demo-self").addEventListener("click", () => { if (!busy) sandboxApply(() => sim.requestMove("Ready for Code Review", "agent")); });
+$("demo-replay").addEventListener("click", () => { if (!busy) sandboxApply(() => sim.replayLastStatusEvent()); });
+$("sb-reset").addEventListener("click", () => resetAll());
 
-function setBusy(value) {
-  busy = value;
-  document.body.classList.toggle("busy", value);
-  document.body.setAttribute("aria-busy", String(value));
-  renderDemoState();
-}
-
-/** Drive the planner until the ticket reaches a lane. Each step goes through the real engine. */
-async function runUntil(lane, token) {
-  while (sim.lane !== lane && token === runToken) {
-    const step = sim.nextStep();
-    if (step === undefined) return false;
-    if (step.type === "move") setRole("human");
-    apply(() => sim.applyStep(step), step.type === "move" ? step.target : undefined);
-    await sleep(650);
-  }
-  return token === runToken;
-}
-
-async function demoSkipProveIt() {
-  const token = ++runToken;
-  setBusy(true);
-  try {
-    sim.note("Demo: an AI Agent will try to skip Prove-It.");
-    if (!(await runUntil("In Progress", token))) return;
-    if (sim.has("local_prove_it")) {
-      apply(() => sim.removeEvidence("local_prove_it"));
-      await sleep(500);
-      if (token !== runToken) return;
-    }
-    setRole("agent");
-    await sleep(500);
-    if (token !== runToken) return;
-    apply(() => sim.requestMove("Ready for Review", "agent"), "Ready for Review");
-  } finally {
-    if (token === runToken) setBusy(false);
-  }
-}
-
-async function demoSelfApprove() {
-  const token = ++runToken;
-  setBusy(true);
-  try {
-    sim.note("Demo: an AI Agent will try to approve its own gate.");
-    if (!(await runUntil("Ready for Review", token))) return;
-    if (!sim.has("human_prove_it_approved")) {
-      apply(() => sim.attachEvidence("human_prove_it_approved"));
-      await sleep(600);
-      if (token !== runToken) return;
-    }
-    setRole("agent");
-    await sleep(500);
-    if (token !== runToken) return;
-    apply(() => sim.requestMove("Ready for Code Review", "agent"), "Ready for Code Review");
-  } finally {
-    if (token === runToken) setBusy(false);
-  }
-}
-
-function replayDuplicate() {
-  apply(() => sim.replayLastStatusEvent());
-}
-
-async function autoPlay() {
-  if (autoRunning) {
-    runToken++; // cancel
-    autoRunning = false;
-    setBusy(false);
-    renderDemoState();
-    return;
-  }
-  const token = ++runToken;
-  autoRunning = true;
-  setBusy(true);
-  try {
-    sim.note("Auto-play: walking the happy path, each step through the real engine.");
-    await runUntil("Done", token);
-  } finally {
-    if (token === runToken) {
-      autoRunning = false;
-      setBusy(false);
-    }
-  }
+// ---------------------------------------------------------------------------
+// Boot / reset
+// ---------------------------------------------------------------------------
+function renderAll() {
+  renderTrack();
+  renderStory();
+  renderSandbox();
 }
 
 function resetAll() {
-  runToken++;
-  autoRunning = false;
   busy = false;
-  document.body.classList.remove("busy");
-  document.body.setAttribute("aria-busy", "false");
   sim.reset();
+  // Story starts on Friday afternoon: the spec was approved and work is under way.
+  sim.attachEvidence("spec_approved");
+  sim.requestMove("In Progress", "human");
+  sim.log = [];
+  sim.stats = { gatesPassed: 0, blocked: 0, webhooksReceived: 0, runsDispatched: 0, duplicatesSuppressed: 0, otherSuppressed: 0 };
   role = "human";
-  hint = { kinds: new Set(), human: false };
-  renderedLogCount = 0;
-  $("confetti").replaceChildren();
+  phase = "s1";
+  step1Block = null;
+  step2Block = null;
+  apiBlocks = 0;
+  lastOutcome = null;
+  lastRenderedPhase = null;
+  ticketEl.classList.remove("blocked");
   renderAll();
-  present({
-    tone: "info",
-    headline: "Ready when you are",
-    detail: TICKET_ID + " is in Backlog. Follow the buttons for this stage, click any lane, or jump straight to a “Try breaking a gate” demo.",
-    missing: [],
-    needsHuman: false,
-    raw: { note: "Run an action to see the live gate-engine.ts response here." },
-    entries: [],
-  }, false);
 }
-
-$("reset-btn").addEventListener("click", resetAll);
-$("shipped-reset").addEventListener("click", () => { resetAll(); window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" }); });
-$("demo-skip").addEventListener("click", () => { if (!busy) demoSkipProveIt(); });
-$("demo-self").addEventListener("click", () => { if (!busy) demoSelfApprove(); });
-$("demo-replay").addEventListener("click", () => { if (!busy) replayDuplicate(); });
-$("demo-auto").addEventListener("click", autoPlay);
 
 resetAll();
 document.documentElement.dataset.ready = "true";
