@@ -1,10 +1,20 @@
-// Gate Engine Playground. Imports the real engine, compiled from src/gate-engine.ts.
-import { LANES, EVIDENCE_KINDS, evaluateTransition, shouldDispatchWebhook } from "./gate-engine.js";
+// Live Ticket Simulator. A thin renderer: every rule decision comes from the compiled
+// gate-engine.js (via simulator.js), never from this file.
+import { EVIDENCE_KINDS } from "./gate-engine.js";
+import {
+  ACTORS,
+  EVIDENCE_PRODUCERS,
+  PIPELINE,
+  ROLE_LABELS,
+  Simulation,
+  TICKET_ID,
+  TICKET_TITLE,
+  stageActions,
+} from "./simulator.js";
 
-// ---------------------------------------------------------------------------
-// Tiny helpers
-// ---------------------------------------------------------------------------
 const $ = (id) => document.getElementById(id);
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, reduceMotion ? Math.min(ms, 120) : ms));
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -35,7 +45,8 @@ function renderJson(target, value) {
     if (raw.startsWith('"')) cls = m[2] ? "j-key" : "j-str";
     else if (raw === "true" || raw === "false" || raw === "null") cls = "j-lit";
     if (m[2]) {
-      frag.append(el("span", { class: cls, text: raw.slice(0, raw.lastIndexOf('"') + 1) }), raw.slice(raw.lastIndexOf('"') + 1));
+      const cut = raw.lastIndexOf('"') + 1;
+      frag.append(el("span", { class: cls, text: raw.slice(0, cut) }), raw.slice(cut));
     } else {
       frag.append(el("span", { class: cls, text: raw }));
     }
@@ -63,366 +74,475 @@ themeBtn.addEventListener("click", () => {
 syncThemeButton();
 
 // ---------------------------------------------------------------------------
-// Metadata for display (labels only; every rule comes from the engine)
+// State
 // ---------------------------------------------------------------------------
-const LANE_ORDER = ["Backlog", "In Progress", "Ready for Review", "Ready for Code Review", "Ready to Deploy", "Done", "Rework"];
-if (LANE_ORDER.length !== LANES.length || !LANES.every((lane) => LANE_ORDER.includes(lane))) {
-  throw new Error("Playground lane list is out of sync with gate-engine.ts");
-}
+const sim = new Simulation();
+let role = "human";
+let busy = false;
+let runToken = 0; // bumping it cancels any running demo or auto-play
+let autoRunning = false;
+let hint = { kinds: new Set(), human: false };
+let renderedLogCount = 0;
 
-const EVIDENCE_META = {
-  spec_approved: { label: "Spec approved", by: "human" },
-  local_prove_it: { label: "Local Test Prove-It", by: "agent" },
-  ci_passed: { label: "CI passed", by: "ci" },
-  human_prove_it_approved: { label: "Prove-It approved by a human", by: "human" },
-  code_review_approved: { label: "Code review approved", by: "human" },
-  security_review_passed: { label: "Security review passed", by: "ci" },
-  prod_health_verified: { label: "Prod health verified", by: "human" },
+const ROLE_DESC = {
+  human: "Can cross every gate, including the human approval gates.",
+  agent: "Can prepare work and request moves, but cannot cross a human gate.",
+  ci: "Runs checks and records results, but cannot cross a human gate.",
 };
-if (!EVIDENCE_KINDS.every((kind) => kind in EVIDENCE_META)) {
-  throw new Error("Playground evidence list is out of sync with gate-engine.ts");
-}
 
-const ACTORS = {
-  human: { type: "human", id: "maria", label: "Human", cls: "human" },
-  agent: { type: "agent", id: "build-agent", label: "AI Agent", cls: "ai" },
-  ci: { type: "ci", id: "ci-runner", label: "CI", cls: "auto" },
+const LANE_META = {
+  Backlog: { num: 1 },
+  "In Progress": { num: 2 },
+  "Ready for Review": { num: 3, badge: ["Key gate", "key"] },
+  "Ready for Code Review": { num: 4, badge: ["Human gate", "human"] },
+  "Ready to Deploy": { num: 5 },
+  Done: { num: 6, badge: ["Human gate", "human"] },
 };
-const BY_PILL = { human: ["Human", "human"], agent: ["AI Agent", "ai"], ci: ["Automated", "auto"] };
-
-const HTTP = { PRECONDITION_FAILED: 422, UNAUTHORIZED_ACTOR: 403, INVALID_TRANSITION: 400 };
-const TICKET_ID = "TKT-142";
 
 // ---------------------------------------------------------------------------
-// Facts derived by asking the engine, so rules are never duplicated here
+// Board
 // ---------------------------------------------------------------------------
-const probeTicket = (lane) => ({ id: TICKET_ID, lane, evidence: [] });
-const probeHuman = { type: "human", id: "probe-human" };
-const probeAgent = { type: "agent", id: "probe-agent" };
+const laneEls = new Map();
+const laneBodies = new Map();
 
-function edgeAllowed(from, to) {
-  const r = evaluateTransition(probeTicket(from), to, probeHuman);
-  return r.ok || r.code !== "INVALID_TRANSITION";
-}
-function requiredEvidence(from, to) {
-  const r = evaluateTransition(probeTicket(from), to, probeHuman);
-  if (r.ok) return [];
-  return r.code === "PRECONDITION_FAILED" ? [...r.missing] : [];
-}
-function humanOnlyEdge(from, to) {
-  if (!edgeAllowed(from, to)) return false;
-  const r = evaluateTransition(probeTicket(from), to, probeAgent);
-  return !r.ok && r.code === "UNAUTHORIZED_ACTOR";
-}
-function humanOnlyLane(lane) {
-  return LANES.some((from) => humanOnlyEdge(from, lane));
-}
-
-// ---------------------------------------------------------------------------
-// Tabs
-// ---------------------------------------------------------------------------
-const tabs = [$("tab-lane"), $("tab-webhook")];
-const panels = { "tab-lane": $("panel-lane"), "tab-webhook": $("panel-webhook") };
-function selectTab(tab, focus = false) {
-  for (const t of tabs) {
-    const on = t === tab;
-    t.setAttribute("aria-selected", String(on));
-    t.tabIndex = on ? 0 : -1;
-    panels[t.id].hidden = !on;
-  }
-  if (focus) tab.focus();
-  history.replaceState(null, "", tab === tabs[1] ? "#webhook" : "#lane");
-}
-tabs.forEach((tab, i) => {
-  tab.addEventListener("click", () => selectTab(tab));
-  tab.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-      e.preventDefault();
-      selectTab(tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length], true);
-    }
+function makeLane(name, meta) {
+  const isRework = name === "Rework";
+  const head = el("div", { class: "lane-head" },
+    el("span", { class: "lane-num", text: isRework ? "↩" : String(meta.num) }),
+    el("span", { class: "lane-name", text: name }),
+    meta && meta.badge ? el("span", { class: "lane-badge " + meta.badge[1], text: meta.badge[0] }) : null,
+  );
+  const body = el("div", { class: "lane-body" });
+  const lane = el("div", {
+    class: "lane" + (isRework ? " rework" : ""),
+    role: "button",
+    tabindex: "0",
+    "data-lane": name,
+    "aria-label": "Try moving " + TICKET_ID + " to " + name,
+  }, head, isRework ? el("span", { class: "lane-desc", text: "Sent back from review or deploy. Earlier approvals go stale; work restarts in In Progress." }) : null, body);
+  const go = () => { if (!busy) attemptMove(name); };
+  lane.addEventListener("click", go);
+  lane.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); }
   });
-});
-selectTab(location.hash === "#webhook" ? tabs[1] : tabs[0]);
-
-// ---------------------------------------------------------------------------
-// Tab 1: lane gate evaluator
-// ---------------------------------------------------------------------------
-const ALL = [...EVIDENCE_KINDS];
-const laneState = { current: "In Progress", target: "Ready for Review", actor: "agent", evidence: new Set(["spec_approved"]), preset: null };
-
-const PRESETS = [
-  { id: "skip", title: "Agent skips Prove-It", out: "422 Blocked", tone: "err",
-    state: { current: "In Progress", target: "Ready for Review", actor: "agent", evidence: ["spec_approved"] } },
-  { id: "agent-approval", title: "Agent tries human approval", out: "403 Blocked", tone: "err",
-    state: { current: "Ready for Review", target: "Ready for Code Review", actor: "agent", evidence: ["spec_approved", "local_prove_it", "ci_passed", "human_prove_it_approved"] } },
-  { id: "skip-lane", title: "Human skips a lane", out: "400 Blocked", tone: "warn",
-    state: { current: "In Progress", target: "Done", actor: "human", evidence: ALL } },
-  { id: "approve", title: "Happy path: human approves Prove-It", out: "200 Allowed", tone: "ok",
-    state: { current: "Ready for Review", target: "Ready for Code Review", actor: "human", evidence: ["spec_approved", "local_prove_it", "ci_passed", "human_prove_it_approved"] } },
-  { id: "ship", title: "Happy path: ship to Done", out: "200 Allowed", tone: "ok",
-    state: { current: "Ready to Deploy", target: "Done", actor: "human", evidence: ALL } },
-];
-
-function buildLaneControls() {
-  const presetBox = $("lane-presets");
-  for (const p of PRESETS) {
-    presetBox.append(el("button", { class: "preset", type: "button", "data-preset": p.id, "aria-pressed": "false",
-      onclick: () => { applyPreset(p); } },
-      el("span", { class: "preset-title", text: p.title }),
-      el("span", { class: "preset-out " + p.tone, text: "→ " + p.out })));
-  }
-
-  for (const select of [$("current-lane"), $("target-lane")]) {
-    for (const lane of LANE_ORDER) select.append(el("option", { value: lane, text: lane }));
-  }
-  $("current-lane").addEventListener("change", (e) => { laneState.current = e.target.value; laneState.preset = null; renderLane(); });
-  $("target-lane").addEventListener("change", (e) => { laneState.target = e.target.value; laneState.preset = null; renderLane(); });
-
-  const seg = $("actor-seg");
-  for (const [key, actor] of Object.entries(ACTORS)) {
-    seg.append(el("button", { class: "seg " + actor.cls, type: "button", role: "radio", "data-actor": key, text: actor.label,
-      onclick: () => { laneState.actor = key; laneState.preset = null; renderLane(); } }));
-  }
-
-  const box = $("evidence");
-  for (const kind of EVIDENCE_KINDS) {
-    const meta = EVIDENCE_META[kind];
-    const [byLabel, byCls] = BY_PILL[meta.by];
-    const input = el("input", { type: "checkbox", "data-kind": kind,
-      onchange: (e) => { e.target.checked ? laneState.evidence.add(kind) : laneState.evidence.delete(kind); laneState.preset = null; renderLane(); } });
-    box.append(el("label", { class: "ev", "data-kind": kind },
-      input, el("span", { text: meta.label }),
-      el("span", { class: "req-dot off", title: "Required for the selected move" }),
-      el("span", { class: "ev-by " + byCls, text: byLabel })));
-  }
+  laneEls.set(name, lane);
+  laneBodies.set(name, body);
+  return lane;
 }
 
-function applyPreset(p) {
-  laneState.current = p.state.current;
-  laneState.target = p.state.target;
-  laneState.actor = p.state.actor;
-  laneState.evidence = new Set(p.state.evidence);
-  laneState.preset = p.id;
-  renderLane();
-}
+const board = $("board");
+for (const name of PIPELINE) board.append(makeLane(name, LANE_META[name]));
+$("rework-slot").append(makeLane("Rework", { badge: null }));
 
-function buildTicket() {
-  const actorFor = { human: ACTORS.human, agent: ACTORS.agent, ci: ACTORS.ci };
-  const evidence = EVIDENCE_KINDS.filter((k) => laneState.evidence.has(k)).map((kind) => {
-    const by = actorFor[EVIDENCE_META[kind].by];
-    return { kind, recordedBy: { type: by.type, id: by.id } };
-  });
-  return { id: TICKET_ID, lane: laneState.current, evidence };
-}
+const ticketEl = el("div", { class: "ticket", id: "ticket" },
+  el("div", { class: "ticket-id mono", text: TICKET_ID }),
+  el("div", { class: "ticket-title", text: TICKET_TITLE }),
+  el("div", { class: "chips", id: "ticket-chips" }),
+);
 
-function renderLane() {
-  const { current, target, actor: actorKey } = laneState;
-  const actor = { type: ACTORS[actorKey].type, id: ACTORS[actorKey].id };
-  const ticket = buildTicket();
-  const result = evaluateTransition(ticket, target, actor);
-  const required = new Set(requiredEvidence(current, target));
-
-  // controls
-  $("current-lane").value = current;
-  $("target-lane").value = target;
-  for (const btn of $("actor-seg").children) btn.setAttribute("aria-checked", String(btn.dataset.actor === actorKey));
-  for (const row of $("evidence").children) {
-    const kind = row.dataset.kind;
-    const on = laneState.evidence.has(kind);
-    row.firstElementChild.checked = on;
-    row.classList.toggle("is-on", on);
-    row.querySelector(".req-dot").classList.toggle("off", !required.has(kind));
+function renderBoard() {
+  const idx = PIPELINE.indexOf(sim.lane);
+  for (const [name, lane] of laneEls) {
+    const i = PIPELINE.indexOf(name);
+    lane.classList.toggle("current", name === sim.lane);
+    lane.classList.toggle("passed", sim.lane === "Done" ? i >= 0 : i >= 0 && idx >= 0 && i < idx);
   }
-  for (const btn of $("lane-presets").children) btn.setAttribute("aria-pressed", String(btn.dataset.preset === laneState.preset));
+  const body = laneBodies.get(sim.lane);
+  if (body && ticketEl.parentElement !== body) body.append(ticketEl);
 
-  // pipeline
-  const pipe = $("pipeline");
-  pipe.replaceChildren();
-  LANE_ORDER.forEach((lane, i) => {
-    const isCurrent = lane === current;
-    const isTarget = lane === target;
-    const reachable = edgeAllowed(current, lane);
-    const tags = [];
-    if (isCurrent) tags.push(el("span", { class: "tag current", text: "Current" }));
-    if (isTarget) tags.push(el("span", { class: "tag target", text: "Target" }));
-    if (humanOnlyLane(lane)) tags.push(el("span", { class: "tag gate", text: "Human gate" }));
-    pipe.append(el("button", {
-      type: "button",
-      class: ["lane", lane === "Rework" ? "rework" : "", isCurrent ? "is-current" : "", isTarget ? "is-target" : "",
-        reachable ? "reachable" : "", !reachable && !isCurrent && !isTarget ? "unreachable" : ""].filter(Boolean).join(" "),
-      "aria-pressed": String(isTarget),
-      title: reachable ? "Allowed next lane from " + current : "Not an allowed edge from " + current,
-      onclick: () => { laneState.target = lane; laneState.preset = null; renderLane(); },
-    }, el("span", { class: "num", text: lane === "Rework" ? "↺" : String(i + 1) }),
-       el("span", { class: "lane-name", text: lane }),
-       el("span", { class: "lane-tags" }, tags)));
-  });
-
-  // result
-  const status = $("lane-status");
-  const missingBox = $("lane-missing");
-  missingBox.replaceChildren();
-  let tone, headline, sub;
-  if (result.ok) {
-    tone = "ok"; headline = "200 OK"; sub = "Transition allowed";
-  } else {
-    tone = result.code === "INVALID_TRANSITION" ? "warn" : "err";
-    headline = HTTP[result.code] + " " + result.code;
-    sub = result.code === "PRECONDITION_FAILED" ? "Missing requirements" : result.code === "UNAUTHORIZED_ACTOR" ? "Wrong actor" : "Not an allowed edge";
-  }
-  status.className = "status " + tone;
-  status.replaceChildren(el("span", { class: "dot" }), el("span", { text: headline }), el("span", { class: "sub", text: "· " + sub }));
-  $("lane-message").textContent = result.ok
-    ? ticket.id + " moves from \"" + result.from + "\" to \"" + result.to + "\". Every gate on this edge passed."
-    : result.message;
-  if (!result.ok && result.missing.length > 0) {
-    missingBox.append(el("div", { class: "missing" },
-      el("span", { class: "field-label", text: "Missing requirements (" + result.missing.length + ")" }),
-      el("ul", {}, result.missing.map((kind) => el("li", {}, EVIDENCE_META[kind].label, el("code", { text: kind }))))));
-  }
-  renderJson($("lane-request"), { ticket, target, actor });
-  renderJson($("lane-response"), result);
-}
-
-// ---------------------------------------------------------------------------
-// Tab 2: webhook idempotency and loop guard
-// ---------------------------------------------------------------------------
-const BOT_ID = "automation-bot";
-const hook = { processed: new Set(), log: [], last: null };
-const RUN_LABEL = { build: "build run", code_review: "code review run", rework: "rework run" };
-const REASON = {
-  DUPLICATE_EVENT: { code: 200, label: "ignored: duplicate", tone: "warn",
-    why: "This event_id was already claimed, so a retried delivery cannot start a second run." },
-  SELF_TRIGGERED: { code: 200, label: "ignored: self-actor loop", tone: "warn",
-    why: "The event was emitted by the automation's own actor. Reacting to it would loop forever." },
-  NON_TRIGGERING_LANE: { code: 200, label: "ignored: non-triggering lane", tone: "warn",
-    why: "Only arrivals in In Progress, Ready for Code Review or Rework start work." },
-  UNSUPPORTED_EVENT: { code: 200, label: "ignored: unsupported event", tone: "warn",
-    why: "Only STATUS_CHANGED events can start a run." },
-};
-
-const hf = {
-  id: $("hook-event-id"), type: $("hook-event-type"), actorType: $("hook-actor-type"), actorId: $("hook-actor-id"),
-  from: $("hook-from"), to: $("hook-to"), bot: $("hook-bot-id"),
-};
-const nextEventId = () => { let n = 1; while (hook.processed.has(fmtId(n))) n += 1; return fmtId(n); };
-const freshId = () => (hf.id.value.trim() && !hook.processed.has(hf.id.value.trim()) ? hf.id.value.trim() : nextEventId());
-const fmtId = (n) => "evt_" + String(n).padStart(3, "0");
-
-function setHookForm(f) {
-  if (f.event_id !== undefined) hf.id.value = f.event_id;
-  if (f.event_type !== undefined) hf.type.value = f.event_type;
-  if (f.actor_type !== undefined) hf.actorType.value = f.actor_type;
-  if (f.actor_id !== undefined) hf.actorId.value = f.actor_id;
-  if (f.from !== undefined) hf.from.value = f.from;
-  if (f.to !== undefined) hf.to.value = f.to;
-}
-
-function readHookEvent() {
-  return {
-    event_id: hf.id.value.trim() || nextEventId(),
-    event_type: hf.type.value,
-    actor: { type: hf.actorType.value, id: hf.actorId.value.trim() || "unknown" },
-    ticket: { id: TICKET_ID, from_lane: hf.from.value, to_lane: hf.to.value },
-  };
-}
-
-function fire(event, label) {
-  const botId = hf.bot.value.trim() || BOT_ID;
-  const decision = shouldDispatchWebhook(event, hook.processed, botId);
-  let tone, headline, sub, why;
-  if (decision.dispatch) {
-    tone = "ok"; headline = "202 Accepted"; sub = "dispatch: " + RUN_LABEL[decision.run];
-    why = "New event, human-initiated, arrived in a triggering lane. The id is claimed and the run starts asynchronously.";
-  } else {
-    const r = REASON[decision.reason];
-    tone = r.tone; headline = r.code + " OK"; sub = r.label; why = r.why;
-  }
-  hook.log.unshift({ event, decision, tone, headline, sub, why, label });
-  hook.last = event;
-  $("hook-status").className = "status " + tone;
-  $("hook-status").replaceChildren(el("span", { class: "dot" }), el("span", { text: headline }), el("span", { class: "sub", text: "· " + sub }));
-  $("hook-message").textContent = why;
-  renderJson($("hook-response"), decision);
-  // advance the form to a fresh id so the next click is a new delivery
-  if (hook.processed.has(hf.id.value.trim())) hf.id.value = nextEventId();
-  renderHookLog();
-}
-
-function renderHookLog() {
-  const chips = $("hook-processed");
+  const chips = $("ticket-chips");
   chips.replaceChildren();
-  if (hook.processed.size === 0) chips.append(el("span", { class: "chip empty", text: "nothing claimed yet" }));
-  for (const id of hook.processed) chips.append(el("span", { class: "chip", text: id }));
-  $("hook-count").textContent = "(" + hook.processed.size + ")";
+  if (sim.evidence.length === 0) {
+    chips.append(el("span", { class: "chip empty", text: "No evidence yet" }));
+  }
+  for (const item of sim.evidence) {
+    const p = EVIDENCE_PRODUCERS[item.kind];
+    chips.append(el("span", { class: "chip " + p.role, title: "Recorded by " + item.recordedBy.id, text: "✓ " + p.label }));
+  }
+}
 
-  const list = $("hook-log");
+function renderProgress() {
+  const pill = $("progress-pill");
+  const bar = $("progress-bar");
+  const idx = PIPELINE.indexOf(sim.lane);
+  pill.classList.toggle("rework", sim.lane === "Rework");
+  pill.classList.toggle("is-shipped", sim.lane === "Done");
+  bar.classList.toggle("is-shipped", sim.lane === "Done");
+  if (sim.lane === "Done") pill.textContent = "Shipped to Production 🎉";
+  else if (sim.lane === "Rework") pill.textContent = "Rework · back to stage 2";
+  else pill.textContent = "Stage " + (idx + 1) + " of " + PIPELINE.length + " · " + sim.lane;
+  const filled = sim.lane === "Done" ? PIPELINE.length : sim.lane === "Rework" ? 2 : idx + 1;
+  bar.replaceChildren(...PIPELINE.map((_, i) => el("span", { class: i < filled ? "on" : "" })));
+}
+
+// ---------------------------------------------------------------------------
+// Actions panel
+// ---------------------------------------------------------------------------
+function renderToggle() {
+  const group = $("actor-toggle");
+  group.replaceChildren();
+  for (const r of ["human", "agent", "ci"]) {
+    const b = el("button", {
+      type: "button",
+      role: "radio",
+      "data-role": r,
+      "aria-checked": String(role === r),
+      class: hint.human && r === "human" ? "needed" : "",
+      text: ROLE_LABELS[r],
+    });
+    b.addEventListener("click", () => { if (!busy) setRole(r); });
+    group.append(b);
+  }
+  $("actor-desc").textContent = ROLE_LABELS[role] + ": " + ROLE_DESC[role];
+}
+
+function setRole(next) {
+  role = next;
+  hint = { kinds: new Set(), human: false };
+  renderToggle();
+  renderActions();
+}
+
+function renderActions() {
+  const box = $("stage-actions");
+  box.replaceChildren();
+  $("move-note").textContent = "";
+  const actions = stageActions(sim.lane);
+  if (sim.lane === "Done") {
+    box.append(el("p", { class: "stage-done", text: TICKET_ID + " is shipped. Nothing left to do. Reset the ticket to try another path." }));
+  }
+  let hasMove = false;
+  for (const a of actions) {
+    if (a.step.type === "attach") {
+      const kind = a.step.kind;
+      const done = sim.has(kind);
+      const b = el("button", {
+        type: "button",
+        class: "btn" + (done ? " done" : "") + (hint.kinds.has(kind) ? " needed" : ""),
+        "data-action": a.id,
+        disabled: done,
+        text: (done ? "✓ " : "") + a.label,
+      });
+      b.addEventListener("click", () => { if (!busy) apply(() => sim.attachEvidence(kind)); });
+      box.append(b);
+    } else {
+      hasMove = true;
+      const target = a.step.target;
+      const rework = target === "Rework";
+      const b = el("button", {
+        type: "button",
+        class: "btn " + (rework ? "warn" : "primary"),
+        "data-action": a.id,
+        text: a.label,
+      });
+      b.addEventListener("click", () => { if (!busy) attemptMove(target); });
+      box.append(b);
+    }
+  }
+  if (hasMove) $("move-note").textContent = "Moves are requested by whoever you are acting as: " + ROLE_LABELS[role] + ".";
+
+  // Evidence locker: all seven artifacts, click to toggle.
+  const chips = $("locker-chips");
+  chips.replaceChildren();
+  for (const kind of EVIDENCE_KINDS) {
+    const p = EVIDENCE_PRODUCERS[kind];
+    const on = sim.has(kind);
+    const b = el("button", {
+      type: "button",
+      class: "chip-btn" + (hint.kinds.has(kind) ? " needed" : ""),
+      "data-role": p.role,
+      "data-kind": kind,
+      "aria-pressed": String(on),
+      title: on ? "Click to remove" : "Click to attach as " + p.actor.id,
+      text: (on ? "✓ " : "+ ") + p.label,
+    });
+    b.addEventListener("click", () => {
+      if (busy) return;
+      apply(() => (sim.has(kind) ? sim.removeEvidence(kind) : sim.attachEvidence(kind)));
+    });
+    chips.append(b);
+  }
+  if (hint.kinds.size > 0 && !stageActions(sim.lane).some((a) => a.step.type === "attach" && hint.kinds.has(a.step.kind))) {
+    $("locker").open = true;
+  }
+
+  renderDemoState();
+}
+
+const SETUP_LANES = ["Backlog", "In Progress", "Rework"];
+function renderDemoState() {
+  const skipOk = SETUP_LANES.includes(sim.lane);
+  const selfOk = skipOk || sim.lane === "Ready for Review";
+  $("demo-skip").disabled = !skipOk || busy;
+  $("demo-self").disabled = !selfOk || busy;
+  $("demo-replay").disabled = busy;
+  const auto = $("demo-auto");
+  auto.textContent = autoRunning ? "■ Stop auto-play" : "⚡ Auto-play happy path";
+  auto.disabled = sim.lane === "Done";
+  const notes = [];
+  if (!skipOk) notes.push("“Skip Prove-It” needs a ticket still at or before In Progress.");
+  if (!selfOk) notes.push("“Approve its own gate” needs a ticket at or before Ready for Review.");
+  $("demo-note").textContent = notes.length ? notes.join(" ") + " Reset the ticket to rerun them." : "Each demo sets the ticket up for you, then lets the API answer.";
+}
+
+// ---------------------------------------------------------------------------
+// Result card + feed
+// ---------------------------------------------------------------------------
+const resultEl = $("result");
+const ICONS = { ok: "✓", blocked: "✕", info: "i", dedupe: "⧉" };
+
+function fixText(o) {
+  if (o.tone !== "blocked") return "";
+  if (o.needsHuman) return "Fix: switch “Acting as” to Human, then try again.";
+  if (o.missing.length > 0) {
+    const names = o.missing.map((k) => EVIDENCE_PRODUCERS[k].action + " (" + ROLE_LABELS[EVIDENCE_PRODUCERS[k].role] + ")");
+    return "Fix: " + names.join(" + ") + ". The needed buttons are highlighted.";
+  }
+  return "Fix: lanes are crossed in order. Use the “Move to…” button for the next lane.";
+}
+
+function present(o, scroll = true) {
+  resultEl.className = "result tone-" + o.tone;
+  $("result-icon").textContent = ICONS[o.tone] ?? "i";
+  $("result-title").textContent = o.headline;
+  $("result-detail").textContent = o.detail;
+  const fix = fixText(o);
+  $("result-fix").hidden = fix === "";
+  $("result-fix").textContent = fix;
+  renderJson($("result-json"), o.raw);
+  if (!reduceMotion) {
+    resultEl.animate([{ transform: "scale(.985)", opacity: 0.4 }, { transform: "none", opacity: 1 }], { duration: 280, easing: "ease-out" });
+  }
+  if (scroll && window.innerWidth < 980) resultEl.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+}
+
+function renderFeed() {
+  const list = $("feed");
   list.replaceChildren();
-  if (hook.log.length === 0) {
-    list.append(el("li", { class: "empty", text: "Fire an event to see how the handler responds." }));
+  for (const entry of [...sim.log].reverse()) {
+    const who = entry.who;
+    const label = who === "api" ? "API Gate" : ROLE_LABELS[who];
+    list.append(el("li", { class: "k-" + entry.kind + (entry.n > renderedLogCount ? " fresh" : "") },
+      el("span", { class: "pill " + who, text: label }),
+      el("span", { class: "summary", text: entry.summary }),
+      el("span", { class: "n", text: "#" + entry.n }),
+    ));
+  }
+  renderedLogCount = sim.log.length;
+  const s = sim.stats;
+  fillStats($("feed-stats"), [
+    ["Gates passed", s.gatesPassed, "good"],
+    ["Blocked by API", s.blocked, "bad"],
+    ["Runs started", s.runsDispatched, ""],
+    ["Duplicates caught", s.duplicatesSuppressed, "info"],
+  ]);
+}
+
+function fillStats(dl, rows) {
+  dl.replaceChildren(...rows.map(([name, value, tone]) => el("div", { class: "stat " + tone }, el("dd", { text: String(value) }), el("dt", { text: name }))));
+}
+
+function renderShipped() {
+  const shipped = $("shipped");
+  shipped.hidden = sim.lane !== "Done";
+  if (sim.lane !== "Done") return;
+  const s = sim.stats;
+  fillStats($("shipped-stats"), [
+    ["Gates passed", s.gatesPassed, "good"],
+    ["Attempts blocked by the API", s.blocked, "bad"],
+    ["Webhooks received", s.webhooksReceived, ""],
+    ["Duplicates suppressed", s.duplicatesSuppressed, "info"],
+  ]);
+  $("shipped-note").textContent = s.runsDispatched + " automation runs started, " + s.otherSuppressed + " events ignored by the loop and lane guards.";
+}
+
+function confetti() {
+  if (reduceMotion) return;
+  const box = $("confetti");
+  const colors = ["#ff922b", "#7ee2b0", "#9cc8ff", "#cbb6ff", "#ffd43b"];
+  box.replaceChildren(...Array.from({ length: 36 }, (_, i) => el("i", {
+    style: "left:" + ((i * 97) % 100) + "%;background:" + colors[i % colors.length] + ";animation-delay:" + ((i % 9) * 0.07).toFixed(2) + "s",
+  })));
+}
+
+// ---------------------------------------------------------------------------
+// Motion
+// ---------------------------------------------------------------------------
+function flip(first) {
+  if (reduceMotion) return;
+  const last = ticketEl.getBoundingClientRect();
+  const dx = first.left - last.left;
+  const dy = first.top - last.top;
+  if (dx === 0 && dy === 0) return;
+  ticketEl.animate([{ transform: "translate(" + dx + "px," + dy + "px)" }, { transform: "none" }], { duration: 560, easing: "cubic-bezier(.2,.8,.2,1)" });
+}
+
+function shake() {
+  if (reduceMotion) return;
+  ticketEl.animate(
+    [0, -9, 9, -7, 7, -3, 3, 0].map((x) => ({ transform: "translateX(" + x + "px)" })),
+    { duration: 480, easing: "ease-in-out" },
+  );
+}
+
+function flashLane(name) {
+  const lane = laneEls.get(name);
+  if (!lane) return;
+  lane.classList.remove("reject");
+  void lane.offsetWidth;
+  lane.classList.add("reject");
+}
+
+// ---------------------------------------------------------------------------
+// Actions
+// ---------------------------------------------------------------------------
+function renderAll() {
+  renderBoard();
+  renderProgress();
+  renderToggle();
+  renderActions();
+  renderFeed();
+  renderShipped();
+}
+
+/** Run one simulator call, then render the new state with motion and a result card. */
+function apply(fn, target) {
+  const first = ticketEl.getBoundingClientRect();
+  const out = fn();
+  hint = { kinds: new Set(out.missing), human: out.needsHuman };
+  renderAll();
+  if (out.moved) flip(first);
+  present(out);
+  if (out.tone === "blocked") {
+    shake();
+    if (target) flashLane(target);
+  }
+  if (out.moved && out.moved.to === "Done") confetti();
+  return out;
+}
+
+function attemptMove(target) {
+  if (target === sim.lane) {
+    present({ tone: "info", headline: TICKET_ID + " is already in " + target + ".", detail: "Pick a different lane, or use the stage buttons.", missing: [], needsHuman: false, raw: { note: "No API call made." }, entries: [] });
     return;
   }
-  for (const entry of hook.log) {
-    const e = entry.event;
-    list.append(el("li", {},
-      el("div", { class: "row1" },
-        el("span", { class: "badge " + entry.tone, text: entry.headline + " (" + entry.sub + ")" }),
-        el("span", { class: "eid", text: e.event_id })),
-      el("div", { class: "meta", text: e.event_type + " · " + e.actor.type + " \"" + e.actor.id + "\" · " + (e.ticket.from_lane ?? "?") + " → " + (e.ticket.to_lane ?? "?") })));
-  }
+  return apply(() => sim.requestMove(target, role), target);
 }
 
-function buildHookControls() {
-  for (const lane of LANE_ORDER) {
-    hf.from.append(el("option", { value: lane, text: lane }));
-    hf.to.append(el("option", { value: lane, text: lane }));
+function setBusy(value) {
+  busy = value;
+  document.body.classList.toggle("busy", value);
+  document.body.setAttribute("aria-busy", String(value));
+  renderDemoState();
+}
+
+/** Drive the planner until the ticket reaches a lane. Each step goes through the real engine. */
+async function runUntil(lane, token) {
+  while (sim.lane !== lane && token === runToken) {
+    const step = sim.nextStep();
+    if (step === undefined) return false;
+    if (step.type === "move") setRole("human");
+    apply(() => sim.applyStep(step), step.type === "move" ? step.target : undefined);
+    await sleep(650);
   }
-  hf.bot.value = BOT_ID;
-  setHookForm({ event_id: nextEventId(), event_type: "STATUS_CHANGED", actor_type: "human", actor_id: "maria", from: "Ready for Review", to: "Ready for Code Review" });
+  return token === runToken;
+}
 
-  const presets = $("hook-presets");
-  const add = (title, out, tone, fn) => presets.append(el("button", { class: "preset", type: "button", onclick: fn },
-    el("span", { class: "preset-title", text: title }), el("span", { class: "preset-out " + tone, text: "→ " + out })));
-
-  add("Fire new event", "202 Accepted (dispatch)", "ok", () => {
-    setHookForm({ event_id: freshId(), event_type: "STATUS_CHANGED", actor_type: "human", actor_id: "maria", from: "Ready for Review", to: "Ready for Code Review" });
-    fire(readHookEvent());
-  });
-  add("Fire Duplicate Event", "200 OK (ignored: duplicate)", "warn", () => {
-    if (!hook.last) {
-      setHookForm({ event_id: freshId(), event_type: "STATUS_CHANGED", actor_type: "human", actor_id: "maria", from: "Ready for Review", to: "Ready for Code Review" });
-      fire(readHookEvent());
+async function demoSkipProveIt() {
+  const token = ++runToken;
+  setBusy(true);
+  try {
+    sim.note("Demo: an AI Agent will try to skip Prove-It.");
+    if (!(await runUntil("In Progress", token))) return;
+    if (sim.has("local_prove_it")) {
+      apply(() => sim.removeEvidence("local_prove_it"));
+      await sleep(500);
+      if (token !== runToken) return;
     }
-    const original = hook.last;
-    setHookForm({ event_id: original.event_id, event_type: original.event_type, actor_type: original.actor.type, actor_id: original.actor.id,
-      from: original.ticket.from_lane, to: original.ticket.to_lane });
-    fire(structuredClone(original)); // same payload, redelivered
-  });
-  add("Fire Self-Triggered Bot Event", "200 OK (ignored: self-actor loop)", "warn", () => {
-    setHookForm({ event_id: freshId(), event_type: "STATUS_CHANGED", actor_type: "agent", actor_id: hf.bot.value.trim() || BOT_ID, from: "Rework", to: "In Progress" });
-    fire(readHookEvent());
-  });
-  add("Fire to a non-triggering lane", "200 OK (ignored)", "warn", () => {
-    setHookForm({ event_id: freshId(), event_type: "STATUS_CHANGED", actor_type: "human", actor_id: "maria", from: "Ready to Deploy", to: "Done" });
-    fire(readHookEvent());
-  });
-
-  $("hook-form").addEventListener("submit", (e) => { e.preventDefault(); fire(readHookEvent()); });
-  $("hook-reset").addEventListener("click", () => {
-    hook.processed.clear(); hook.log = []; hook.last = null;
-    setHookForm({ event_id: nextEventId() });
-    $("hook-status").className = "status";
-    $("hook-status").replaceChildren(el("span", { class: "sub muted", text: "Fire an event to see the decision" }));
-    $("hook-message").textContent = "";
-    $("hook-response").replaceChildren();
-    renderHookLog();
-  });
-  $("hook-status").replaceChildren(el("span", { class: "sub muted", text: "Fire an event to see the decision" }));
-  renderHookLog();
+    setRole("agent");
+    await sleep(500);
+    if (token !== runToken) return;
+    apply(() => sim.requestMove("Ready for Review", "agent"), "Ready for Review");
+  } finally {
+    if (token === runToken) setBusy(false);
+  }
 }
 
-// ---------------------------------------------------------------------------
-buildLaneControls();
-applyPreset(PRESETS[0]);
-buildHookControls();
-document.documentElement.setAttribute("data-ready", "true");
+async function demoSelfApprove() {
+  const token = ++runToken;
+  setBusy(true);
+  try {
+    sim.note("Demo: an AI Agent will try to approve its own gate.");
+    if (!(await runUntil("Ready for Review", token))) return;
+    if (!sim.has("human_prove_it_approved")) {
+      apply(() => sim.attachEvidence("human_prove_it_approved"));
+      await sleep(600);
+      if (token !== runToken) return;
+    }
+    setRole("agent");
+    await sleep(500);
+    if (token !== runToken) return;
+    apply(() => sim.requestMove("Ready for Code Review", "agent"), "Ready for Code Review");
+  } finally {
+    if (token === runToken) setBusy(false);
+  }
+}
+
+function replayDuplicate() {
+  apply(() => sim.replayLastStatusEvent());
+}
+
+async function autoPlay() {
+  if (autoRunning) {
+    runToken++; // cancel
+    autoRunning = false;
+    setBusy(false);
+    renderDemoState();
+    return;
+  }
+  const token = ++runToken;
+  autoRunning = true;
+  setBusy(true);
+  try {
+    sim.note("Auto-play: walking the happy path, each step through the real engine.");
+    await runUntil("Done", token);
+  } finally {
+    if (token === runToken) {
+      autoRunning = false;
+      setBusy(false);
+    }
+  }
+}
+
+function resetAll() {
+  runToken++;
+  autoRunning = false;
+  busy = false;
+  document.body.classList.remove("busy");
+  document.body.setAttribute("aria-busy", "false");
+  sim.reset();
+  role = "human";
+  hint = { kinds: new Set(), human: false };
+  renderedLogCount = 0;
+  $("confetti").replaceChildren();
+  renderAll();
+  present({
+    tone: "info",
+    headline: "Ready when you are",
+    detail: TICKET_ID + " is in Backlog. Follow the buttons for this stage, click any lane, or jump straight to a “Try breaking a gate” demo.",
+    missing: [],
+    needsHuman: false,
+    raw: { note: "Run an action to see the live gate-engine.ts response here." },
+    entries: [],
+  }, false);
+}
+
+$("reset-btn").addEventListener("click", resetAll);
+$("shipped-reset").addEventListener("click", () => { resetAll(); window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" }); });
+$("demo-skip").addEventListener("click", () => { if (!busy) demoSkipProveIt(); });
+$("demo-self").addEventListener("click", () => { if (!busy) demoSelfApprove(); });
+$("demo-replay").addEventListener("click", () => { if (!busy) replayDuplicate(); });
+$("demo-auto").addEventListener("click", autoPlay);
+
+resetAll();
+document.documentElement.dataset.ready = "true";

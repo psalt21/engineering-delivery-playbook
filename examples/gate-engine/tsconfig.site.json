@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "declaration": false
   },
-  "files": ["src/gate-engine.ts"]
+  "files": ["src/gate-engine.ts", "src/simulator.ts"]
 }

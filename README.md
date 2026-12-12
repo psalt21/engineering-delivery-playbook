@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/psalt21/engineering-delivery-playbook/actions/workflows/ci.yml/badge.svg)](https://github.com/psalt21/engineering-delivery-playbook/actions/workflows/ci.yml)
 
-### [▶ Try the live Gate Engine Playground](https://psalt21.github.io/engineering-delivery-playbook/)
+### [▶ Try the live Ticket Simulator](https://psalt21.github.io/engineering-delivery-playbook/)
 
-See the API-enforced gates reject an AI agent's shortcuts, right in your browser. Nothing to install or run.
+Walk a ticket from Backlog to Done, then watch the API stop an AI agent from skipping Prove-It or approving its own gate. Runs in your browser. Nothing to install.
 
 **This is not theory.** It is the delivery system I run, backed by a custom API-first delivery tracker I built to enforce it in software.
 
@@ -124,9 +124,9 @@ How the handoffs work:
 
 ## Reference implementation
 
-### [▶ Interactive Gate Engine Playground](https://psalt21.github.io/engineering-delivery-playbook/)
+### [▶ Live Ticket Simulator](https://psalt21.github.io/engineering-delivery-playbook/)
 
-Try the gates live, with nothing to install: flip the actor between Human, AI Agent and CI, attach or remove evidence, and watch the API accept or reject a lane move. A second tab fires webhooks so you can see duplicate deliveries and self-triggered loops get ignored. Every result is computed in your browser by the real engine code, compiled from [`examples/gate-engine/src/gate-engine.ts`](examples/gate-engine/src/gate-engine.ts).
+Move a sample ticket (`TKT-142`) across the six lanes as a Human, an AI Agent, or CI. Click "Watch AI Agent skip Prove-It" or "approve its own gate" to see the API reject it with a `422` or `403`, replay a duplicate webhook to watch idempotency suppress it, then ship the ticket to Done. Every decision is computed in your browser by the real engine, compiled from [`examples/gate-engine/src/gate-engine.ts`](examples/gate-engine/src/gate-engine.ts).
 
 [`examples/gate-engine/`](examples/gate-engine/) is a small TypeScript implementation of the gate rules, with unit tests run in [CI](https://github.com/psalt21/engineering-delivery-playbook/actions/workflows/ci.yml). It covers the typed lane state machine, structured `PRECONDITION_FAILED` and `UNAUTHORIZED_ACTOR` rejections, and webhook idempotency with self-trigger loop prevention.
 
@@ -142,7 +142,7 @@ No process fits every situation. These are the exceptions I plan for, and the gu
 
 Small teams can merge stages. Regulated environments may add gates such as formal security sign-off. What carries over: each gate answers one question and is owned by whoever is best placed to answer it.
 
-This repository contains the process, reusable templates, and a small, sanitized TypeScript [reference implementation of the gate engine](examples/gate-engine/) with a [live playground](https://psalt21.github.io/engineering-delivery-playbook/). It contains no proprietary company code, tooling, or data.
+This repository contains the process, reusable templates, and a small, sanitized TypeScript [reference implementation of the gate engine](examples/gate-engine/) with a [live ticket simulator](https://psalt21.github.io/engineering-delivery-playbook/). It contains no proprietary company code, tooling, or data.
 
 ## License
 

@@ -125,7 +125,7 @@ export function evaluateTransition(
   if (HUMAN_ONLY_TARGETS.has(target) && actor.type !== "human") {
     return reject(
       "UNAUTHORIZED_ACTOR",
-      `Only a human can move ${ticket.id} to "${target}"; actor "${actor.id}" is a ${actor.type}.`,
+      `Only a human can move ${ticket.id} to "${target}"; actor "${actor.id}" has type "${actor.type}".`,
     );
   }
 
