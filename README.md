@@ -101,25 +101,6 @@ How the handoffs work:
   <img alt="Operating rules across the delivery lifecycle. 01 Build, Before & during build: No spec, no build. No written acceptance criteria, no work. One spec, one small change. If a PR is hard to review, split it. Authors own AI output. Read it, run it, and be able to explain it. 02 Verify, Verification & review: Machines first. Humans review after automated gates pass. Verify behavior, then review code. Watch the proof before reading the diff. Reviews check quality, not scope. Scope changes go back to the spec. Fixes land on the same PR. Rework keeps its context and approvals. 03 Ship, Shipping & learning: Humans gate releases. Automation prepares; a person approves. Record decisions where work lives. Specs, approvals, and videos link from the ticket. Learn from escapes. When a defect gets through, tighten the gate that should have caught it." src="docs/diagrams/operating-rules-light.png" width="100%">
 </picture>
 
-## Enforcing the Playbook in Production: RadDash
-
-The playbook is only as good as its enforcement, so I built **RadDash**, a private, API-first delivery tracker that runs these exact gates day to day. Its lane guard refuses a ticket move when the spec, Prove-It video, or approval is missing, and it works the same for engineers and AI agents.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="raddash/docs/diagrams/system-architecture-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="raddash/docs/diagrams/system-architecture-light.png">
-  <img alt="RadDash system architecture: the delivery board UI and autonomous agent runners call one Next.js API; every write passes the lane-guard state machine, evidence is stored as Prove-It video and captions, and typed events leave as idempotent, HMAC-signed webhooks" src="raddash/docs/diagrams/system-architecture-light.png" width="100%">
-</picture>
-
-**[Read the RadDash walkthrough →](raddash/README.md)** UI screenshots, the enforced ticket lifecycle, and four tested TypeScript patterns taken from production:
-
-| Pattern | What it shows |
-| --- | --- |
-| [`01-lane-guard`](raddash/patterns/01-lane-guard/) | Lane-precondition engine: bots move one lane at a time, Prove-It gates apply to everyone |
-| [`02-idempotent-webhooks`](raddash/patterns/02-idempotent-webhooks/) | HMAC-signed events, idempotency keys, retry/backoff, receiver de-duplication |
-| [`03-work-session-tracking`](raddash/patterns/03-work-session-tracking/) | Bot active, human review, and queue/wait time per ticket |
-| [`04-prove-it-verification`](raddash/patterns/04-prove-it-verification/) | WebVTT caption validation and Prove-It artifact checks |
-
 ## Templates
 
 | Template | Use it for |
@@ -149,7 +130,7 @@ No process fits every situation. These are the exceptions I plan for, and the gu
 
 Small teams can merge stages. Regulated environments may add gates such as formal security sign-off. What carries over: each gate answers one question and is owned by whoever is best placed to answer it.
 
-This repository contains the process, reusable templates, a small, sanitized TypeScript [reference implementation of the gate engine](examples/gate-engine/) with a [live guided walkthrough](https://psalt21.github.io/engineering-delivery-playbook/), and the [RadDash architecture and code patterns](raddash/README.md) extracted from my own private tracker. It contains no company code, credentials, or customer data.
+This repository contains the process, reusable templates, and a small, sanitized TypeScript [reference implementation of the gate engine](examples/gate-engine/) with a [live guided walkthrough](https://psalt21.github.io/engineering-delivery-playbook/). It contains no proprietary company code, tooling, or data.
 
 ## License
 
