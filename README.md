@@ -1,178 +1,127 @@
 # Engineering Delivery Playbook
 
-A spec-driven, AI-assisted software delivery workflow with automated QA and security gates, visual "Prove-It" verification, and explicit human approval points.
+**This is not theory.** It is the delivery system I run, backed by a custom API-first delivery tracker I built to enforce it in software.
 
-This is not only a written process. I designed and built a custom API-first delivery tracker that enforces these gates and drives AI agent automation, described in [Bringing the Process to Life](#bringing-the-process-to-life-custom-api-first-delivery-tracker).
+**It manages people and AI tools the same way:** written specs, automated quality gates, recorded proof of behavior, and human approval at the points that matter.
 
-This repository contains the process and reusable templates. It contains no company code, tooling, or data.
+**AI tools such as Grok Bot work as accountable individual contributors.** They are taught the tracker's API rules, and the API enforces the gates instead of hoping a prompt gets obeyed.
 
 ---
 
 ## The problem
 
-Teams adopt AI coding tools and get more code, faster. What they often don't get is more *shipped, working software*, because the process around the code didn't change:
+AI coding tools produce more code, faster. Without a process change, that mostly produces:
 
-- **PR bloat.** Larger, noisier diffs arrive faster than anyone can read them.
-- **Reviewer fatigue.** Reviewers are asked to judge "does it do the right thing?" and "is the code sound?" in the same pass, on code they didn't write and the author may not fully have read.
-- **Unclear intent.** Without a written spec, neither the AI nor the reviewer knows what "done" means, so review turns into a debate about requirements.
-- **Late discovery.** Functional problems surface during code review or after merge, when they are most expensive to fix.
+- **PR bloat:** large, noisy diffs that arrive faster than anyone can read them.
+- **Reviewer fatigue:** one review pass has to judge both "is this the right behavior?" and "is this sound code?"
+- **Unclear intent:** with no written spec, nobody (human or AI) knows what "done" means.
+- **Late discovery:** functional problems surface in review or after merge, when they cost the most.
 
-Faster generation moves the bottleneck to specification, verification, and review. This playbook is a way to put structure there.
+Faster generation moves the bottleneck to specification, verification, and review. This playbook puts structure there.
 
-## Workflow
+## The lifecycle
 
-```mermaid
-flowchart LR
-    A["Spec & Discovery"] --> B["AI-Assisted Implementation"]
-    B --> C["Automated CI + QA/Security Gates"]
-    C --> D["Visual Prove-It Verification<br/>(before code review)"]
-    D --> E["Human Code Review"]
-    E --> F["Gated Release"]
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/delivery-lifecycle-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/delivery-lifecycle-light.png">
+  <img alt="Six-step delivery lifecycle: Spec and Discovery, Build and Test, CI and Security Gates, Visual Prove-It, Code Review, Gated Release, with owners marked Human, AI Agent, or Automated Gate" src="docs/diagrams/delivery-lifecycle-light.png" width="100%">
+</picture>
 
-    D -. "behavior wrong" .-> B
-    E -. "changes requested" .-> B
-    C -. "checks fail" .-> B
-```
+Work moves forward only when the gate in front of it passes. A failure goes back to implementation, not forward with a note.
 
-Work only moves forward when the gate in front of it passes. Failures loop back to implementation, not forward with a note.
+| # | Stage | Exit gate |
+| --- | --- | --- |
+| 1 | **Spec & Discovery** | A human approved the spec; acceptance criteria are testable |
+| 2 | **Build & Test** | Small, focused change with tests; the author has read the diff |
+| 3 | **CI & Security Gates** | Build, lint, tests, dependency/secret scans, and static analysis are green |
+| 4 | **Visual "Prove-It"** | A human watched the recording and approved the behavior |
+| 5 | **Code Review** | Security, quality, and test depth approved; comments resolved |
+| 6 | **Gated Release** | Verified in staging; explicit human production sign-off |
 
-## Stages
+### Why Prove-It comes before code review
 
-### 1. Spec & Discovery
-Write down what will be delivered before anyone (human or AI) writes code: the problem, the users, acceptance criteria, edge cases, and what is explicitly out of scope. A good spec is readable by a person and unambiguous enough for an AI agent to implement against.
+Review pain usually comes from mixing two questions. Answer each one with the right evidence and the right person:
 
-- Template: [`templates/feature-spec.md`](templates/feature-spec.md)
-- **Exit gate:** a human has approved the spec, and acceptance criteria are testable.
+| Question | Best placed to answer | Evidence |
+| --- | --- | --- |
+| Does it do what we asked? | Product owner / requester | Watching it work |
+| Is it safe, maintainable, and well tested? | Reviewer | Reading the code |
 
-### 2. AI-Assisted Implementation
-An AI agent (or an engineer using one) implements against the spec in a small, focused branch. The spec is the input; the pull request is linked back to it.
+- Wrong behavior is caught before anyone reads code.
+- Reviewers can treat the "what" as settled and focus on the "how."
+- Non-engineers can sign off on a two-minute video.
+- It leaves an audit trail, and it is hard to record something that doesn't work.
 
-- Keep each change small and scoped to one spec.
-- The author is responsible for the output. "The AI wrote it" is not a review exemption.
-- **Exit gate:** the change builds, runs locally, and the author has read the diff.
-
-### 3. Automated CI + QA/Security Gates
-Everything a machine can check should be checked by a machine before a person spends time.
-
-- Build, lint, type-check, and unit/integration tests.
-- Dependency and secret scanning; static security analysis.
-- Coverage expectations for changed code.
-- **Exit gate:** all required checks are green. No manual overrides without a written reason.
-
-### 4. Visual "Prove-It" Verification (before code review)
-The author records a short screen capture of the change working against the acceptance criteria, then attaches it to the ticket or PR. The product owner or requester watches it and signs off on *behavior*.
-
-- Checklist: [`templates/prove-it-checklist.md`](templates/prove-it-checklist.md)
-- **Exit gate:** a human has confirmed the behavior matches the spec.
-
-### 5. Human Code Review
-With behavior already approved, the reviewer's job is narrower and easier: security, code quality, maintainability, test thoroughness, and team standards. They do not re-litigate requirements.
-
-- Checklist: [`templates/pr-review-gates.md`](templates/pr-review-gates.md)
-- **Exit gate:** at least one approving review; all comments resolved.
-
-### 6. Gated Release
-Release only when everything intended for the release has passed the earlier gates.
-
-- Ship the full approved set together rather than cherry-picking partially verified work.
-- Keep a documented rollback path.
-- Confirm the change in the target environment after deploy.
+A recording supplements automated tests. It does not replace them.
 
 ## Bringing the Process to Life: Custom API-First Delivery Tracker
 
-A written process depends on people remembering to follow it. To make the gates above reliable, I designed and built **a custom API-first delivery tracker**: an internal engineering dashboard that holds each ticket's lane, its linked pull request, its verification artifacts, and its audit trail, and that exposes all of it through a REST API.
+A written process depends on people remembering it. I designed and built **a custom API-first delivery tracker** that holds each ticket's lane, linked pull request, verification artifacts, and audit trail, and exposes all of it through a REST API. People and AI agents work through the same API, so a gate is a precondition the system checks.
 
-The tracker turns the playbook from a checklist into enforced behavior. People and AI agents work through the same API, so a gate is a precondition the system checks, not a convention someone has to remember.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/tracker-agent-architecture-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/tracker-agent-architecture-light.png">
+  <img alt="Architecture: humans set specs and approve; the custom API-first tracker enforces lane gates, emits typed webhooks, stores artifacts, and keeps an audit trail; AI agents pick up work via webhooks and request lane moves" src="docs/diagrams/tracker-agent-architecture-light.png" width="100%">
+</picture>
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Human as Human (owner / reviewer)
-    participant Tracker as Custom API-First Delivery Tracker
-    participant Hook as Agent Automation
-    participant Agents as AI Coding / Review / QA Agents
-    participant GH as GitHub PRs + CI
+**Engineering highlights**
 
-    Human->>Tracker: Move ticket or approve a gate
-    Tracker->>Tracker: Check lane preconditions via API rules
-    alt Precondition fails
-        Tracker-->>Human: Reject transition with the missing requirement
-    else Precondition passes
-        Tracker->>Tracker: Record transition + actor (human or bot)
-        Tracker-->>Hook: Typed webhook (STATUS_CHANGED, PROVE_IT_ATTACHED, PR_LINKED)
-        Hook->>Tracker: Verify current state via REST API (idempotent check)
-        Hook->>Agents: Dispatch coding, review, or QA run
-        Agents->>GH: Open / update PR, run CI
-        GH-->>Agents: CI status, merge SHA
-        Agents->>Tracker: Post structured comments, upload Prove-It video + VTT captions
-        Agents->>Tracker: Request lane transition
-        Tracker->>Tracker: Allow only if hard API preconditions pass
-        Tracker-->>Human: Updated lane, artifacts, and audit trail
-    end
-```
+- **State-machine lane enforcement.** Hard preconditions at the API layer. A ticket cannot enter Ready for Review without an attached Local Test Prove-It, and cannot enter Code Review until a human approves it. The rule holds for the UI, a script, or an agent.
+- **Event-driven automation.** Typed webhooks trigger reviews, rework handoffs, and dev-environment verification loops. Handlers are idempotent, and every transition records its actor so automation can tell human moves from bot moves and avoid loops.
+- **Full-lifecycle observability.** Linked PRs, merge SHAs, CI status, verification videos with caption tracks, and an audit trail in one view.
+- **Continuous evolution.** The tracker is owned in-house, so every delivery bottleneck can become a new guard, metric, or automation.
 
-### How the pieces connect
+The conceptual contract is in [`templates/tracker-webhook-contract.md`](templates/tracker-webhook-contract.md).
 
-1. **A human acts in the tracker.** Moving a ticket or approving a gate is a normal board action.
-2. **The tracker enforces the lane rules.** The API checks the preconditions for the target lane before accepting the change. A rejected move returns the specific requirement that is missing.
-3. **The tracker emits typed webhooks.** Events such as `STATUS_CHANGED`, `PROVE_IT_ATTACHED`, and `PR_LINKED` tell automation what happened.
-4. **Agent automation verifies, then acts.** It re-reads the ticket through the REST API rather than trusting the event alone, then dispatches a specialized coding, review, or QA agent.
-5. **Agents report back through the same API.** They post structured comments, attach narrated Prove-It videos with caption tracks, and request the next lane. The tracker accepts the move only when its preconditions pass.
-6. **Humans keep the approval gates.** Automation prepares and verifies work. Approval of behavior and the decision to release stay with people.
+## Managing AI Tools (Like Grok Bot) as Individual Contributors
 
-### Engineering and architecture highlights
+I onboard an AI agent the way I onboard a strong engineer, then hold it to the same bar.
 
-- **State-machine lane enforcement.** Lane transitions are governed by hard preconditions at the API layer. For example, a ticket cannot enter Ready for Review without an attached Local Test Prove-It, and it cannot enter Code Review until a human has approved that verification. The rule holds no matter who or what requests the move, whether that is the board UI, a script, or an agent.
-- **Event-driven automation.** Webhooks trigger reviews, rework handoffs, and Dev Test verification loops. Handlers are idempotent, so a redelivered event does not start duplicate runs. Every transition records its actor, which lets automation tell human moves from bot moves and avoids feedback loops where an agent's own change re-triggers it.
-- **Full-lifecycle observability.** Linked PRs, merge SHAs, CI status, attached verification videos and VTT caption tracks, and a live audit trail sit in one view. Anyone can see where a ticket is, what was verified, and who approved it.
-- **Continuous evolution.** Because the tracker is owned and iterated on in-house, every bottleneck found in delivery can become a new guard, metric, or automation. The process and the software that enforces it improve together.
-
-The contract between the tracker and agent automation is sketched in [`templates/tracker-webhook-contract.md`](templates/tracker-webhook-contract.md).
-
-## Why Prove-It comes before code review
-
-Most review pain comes from mixing two different questions:
-
-| Question | Who is best placed to answer | Best evidence |
+| Onboarding step | For an engineer | For an AI agent |
 | --- | --- | --- |
-| Does it do what we asked? | Product owner / requester | Watching it work |
-| Is it safe, maintainable, and well tested? | Engineer / reviewer | Reading the code |
+| **Explicit specs** | Written acceptance criteria and constraints | The same spec, linked from the ticket |
+| **Documented rules** | Team handbook and conventions | The tracker's API rules and operating skills, taught up front |
+| **Automated checks** | CI, lint, security scans | The same CI, QA, and security checks on every PR |
+| **Evidence of done** | Demo before review | A mandatory recorded Prove-It attached to the ticket |
+| **Accountability** | Reviews and approvals | Human approval checkpoints and an audit trail that marks bot vs. human actions |
 
-Putting behavior sign-off first has practical benefits:
+How the handoffs work:
 
-- **Wrong behavior is caught before anyone reads code.** If the feature is wrong, the code review would have been wasted.
-- **Reviewers get to assume the "what" is settled.** They can focus on the "how" and don't need to reverse-engineer intent from a diff.
-- **Non-engineers can participate.** A two-minute video is reviewable by someone who never opens the repository.
-- **It leaves an audit trail.** There is a durable record of what was shown and who approved it.
-- **It keeps authors honest.** It is hard to record a video of something that doesn't work.
+1. A human moves a ticket or approves a gate.
+2. The tracker emits a typed webhook (`STATUS_CHANGED`, `PR_LINKED`, `PROVE_IT_ATTACHED`).
+3. The agent re-reads the ticket through the API, then opens or updates a PR and runs QA and security checks.
+4. It uploads its Prove-It video and captions, posts a structured comment, and requests the next lane.
+5. **The API rejects the move if preconditions are not met.** The agent is told what is missing and cannot skip it.
 
-A recording supplements automated tests; it does not replace them.
+The key design choice is that **the rules live in the API, not in the prompt.** A prompt can be misread or ignored. A rejected state transition cannot.
 
 ## Operating rules
 
-1. **No spec, no build.** Work without written acceptance criteria doesn't start.
+1. **No spec, no build.** No written acceptance criteria, no work.
 2. **One spec, one small change.** If a PR is hard to review, split it.
-3. **Machines first.** Humans review only after automated gates pass.
-4. **Verify behavior, then review code.** Don't ask for code review on something nobody has seen work.
+3. **Machines first.** Humans review after automated gates pass.
+4. **Verify behavior, then review code.**
 5. **Authors own AI output.** Read it, run it, and be able to explain it.
-6. **Reviews check quality, not scope.** Scope changes go back to the spec, not into PR comments.
-7. **Fixes land on the same PR.** Rework stays attached to its original context and approvals.
-8. **Release is gated by humans.** Automation prepares the release; a person approves it.
-9. **Record decisions where the work lives.** Specs, approvals, and videos are linked from the ticket or PR.
-10. **Improve the process from failures.** When a defect escapes, ask which gate should have caught it and tighten that gate.
+6. **Reviews check quality, not scope.** Scope changes go back to the spec.
+7. **Fixes land on the same PR.** Rework keeps its context and approvals.
+8. **Humans gate releases.** Automation prepares; a person approves.
+9. **Record decisions where the work lives.** Specs, approvals, and videos link from the ticket.
+10. **Learn from escapes.** When a defect gets through, tighten the gate that should have caught it.
 
 ## Templates
 
 | Template | Use it for |
 | --- | --- |
-| [`templates/feature-spec.md`](templates/feature-spec.md) | Writing a spec that humans and AI agents can both act on |
-| [`templates/prove-it-checklist.md`](templates/prove-it-checklist.md) | Recording and approving visual verification |
-| [`templates/pr-review-gates.md`](templates/pr-review-gates.md) | Automated and human review gates for a PR |
-| [`templates/tracker-webhook-contract.md`](templates/tracker-webhook-contract.md) | Conceptual webhook payload, handler flow, and API gate checks for tracker-driven automation |
+| [`feature-spec.md`](templates/feature-spec.md) | A spec both humans and AI agents can act on |
+| [`prove-it-checklist.md`](templates/prove-it-checklist.md) | Recording and approving visual verification |
+| [`pr-review-gates.md`](templates/pr-review-gates.md) | Automated and human review gates for a PR |
+| [`tracker-webhook-contract.md`](templates/tracker-webhook-contract.md) | Conceptual webhook payloads, handler flow, and API gate checks |
 
 ## Adapting this
 
-Treat it as a starting point. Small teams can merge stages; regulated environments may add gates (for example, formal security sign-off or change-approval records). The principle that carries over is that each gate should answer exactly one question and be owned by whoever is best placed to answer it.
+Small teams can merge stages. Regulated environments may add gates such as formal security sign-off. What carries over: each gate answers one question and is owned by whoever is best placed to answer it.
+
+This repository contains the process and reusable templates only. It contains no company code, tooling, or data.
 
 ## License
 
