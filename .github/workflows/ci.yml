@@ -26,3 +26,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Build playground (compiles the engine for the browser)
+        run: npm run build:site
+      - name: Check playground assets
+        run: test -f _site/index.html && test -f _site/app.js && test -f _site/gate-engine.js
