@@ -35,10 +35,11 @@ Work moves forward only when the gate in front of it passes. A failure goes back
 
 Review pain usually comes from mixing two questions. Answer each one with the right evidence and the right person:
 
-| Question | Best placed to answer | Evidence |
-| --- | --- | --- |
-| Does it do what we asked? | Product owner / requester | Watching it work |
-| Is it safe, maintainable, and well tested? | Reviewer | Reading the code |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/prove-it-before-review-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/prove-it-before-review-light.png">
+  <img alt="Two separate questions answered in order: first, before code review, the product owner or requester answers “Does it do what we asked?” by watching a short narrated Visual Prove-It recording; once behavior is settled, code review answers “Is it safe, maintainable, and well tested?” by a human or AI reviewer reading the code" src="docs/diagrams/prove-it-before-review-light.png" width="100%">
+</picture>
 
 - Wrong behavior is caught before anyone reads code.
 - Reviewers can treat the "what" as settled and focus on the "how."
