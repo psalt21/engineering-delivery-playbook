@@ -31,15 +31,6 @@ Faster generation moves the bottleneck to specification, verification, and revie
 
 Work moves forward only when the gate in front of it passes. A failure goes back to implementation, not forward with a note.
 
-| # | Stage | Exit gate |
-| --- | --- | --- |
-| 1 | **Spec & Discovery** | A human approved the spec; acceptance criteria are testable |
-| 2 | **Build & Test** | Small, focused change with tests; the author has read the diff |
-| 3 | **CI & Security Gates** | Build, lint, tests, dependency/secret scans, and static analysis are green |
-| 4 | **Visual "Prove-It"** | A human watched the recording and approved the behavior |
-| 5 | **Code Review** | Security, quality, and test depth approved; comments resolved |
-| 6 | **Gated Release** | Verified in staging; explicit human production sign-off |
-
 ### Why Prove-It comes before code review
 
 Review pain usually comes from mixing two questions. Answer each one with the right evidence and the right person:
