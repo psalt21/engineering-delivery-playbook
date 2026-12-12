@@ -95,24 +95,11 @@ How the handoffs work:
 
 ## Operating rules
 
-### Before & during build
-
-- **No spec, no build.** No written acceptance criteria, no work.
-- **One spec, one small change.** If a PR is hard to review, split it.
-- **Authors own AI output.** Read it, run it, and be able to explain it.
-
-### Verification & review
-
-- **Machines first.** Humans review after automated gates pass.
-- **Verify behavior, then review code.**
-- **Reviews check quality, not scope.** Scope changes go back to the spec.
-- **Fixes land on the same PR.** Rework keeps its context and approvals.
-
-### Shipping & learning
-
-- **Humans gate releases.** Automation prepares; a person approves.
-- **Record decisions where the work lives.** Specs, approvals, and videos link from the ticket.
-- **Learn from escapes.** When a defect gets through, tighten the gate that should have caught it.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/operating-rules-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/operating-rules-light.png">
+  <img alt="Operating rules across the delivery lifecycle. 01 Build, Before & during build: No spec, no build. No written acceptance criteria, no work. One spec, one small change. If a PR is hard to review, split it. Authors own AI output. Read it, run it, and be able to explain it. 02 Verify, Verification & review: Machines first. Humans review after automated gates pass. Verify behavior, then review code. Watch the proof before reading the diff. Reviews check quality, not scope. Scope changes go back to the spec. Fixes land on the same PR. Rework keeps its context and approvals. 03 Ship, Shipping & learning: Humans gate releases. Automation prepares; a person approves. Record decisions where work lives. Specs, approvals, and videos link from the ticket. Learn from escapes. When a defect gets through, tighten the gate that should have caught it." src="docs/diagrams/operating-rules-light.png" width="100%">
+</picture>
 
 ## Templates
 
