@@ -71,13 +71,11 @@ The conceptual contract is in [`templates/tracker-webhook-contract.md`](template
 
 I onboard an AI agent the way I onboard a strong engineer, then hold it to the same bar.
 
-| Onboarding step | For an engineer | For an AI agent |
-| --- | --- | --- |
-| **Explicit specs** | Written acceptance criteria and constraints | The same spec, linked from the ticket |
-| **Documented rules** | Team handbook and conventions | The tracker's API rules and operating skills, taught up front |
-| **Automated checks** | CI, lint, security scans | The same CI, QA, and security checks on every PR |
-| **Evidence of done** | Demo before review | A mandatory recorded Prove-It attached to the ticket |
-| **Accountability** | Reviews and approvals | Human approval checkpoints and an audit trail that marks bot vs. human actions |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/ai-as-ic-onboarding-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/ai-as-ic-onboarding-light.png">
+  <img alt="Same bar for engineers and AI agents: five onboarding dimensions compared side by side. Explicit specs: written acceptance criteria and constraints for an engineer, the same spec linked from the ticket for an AI agent. Documented rules: team handbook and conventions, versus the tracker's API rules and operating skills taught up front. Automated checks: CI, lint, and security scans, versus the same CI, QA, and security checks on every PR. Evidence of done: demo before review, versus a mandatory recorded Prove-It attached to the ticket. Accountability: reviews and approvals, versus human approval checkpoints and an audit trail that marks bot vs. human actions." src="docs/diagrams/ai-as-ic-onboarding-light.png" width="100%">
+</picture>
 
 How the handoffs work:
 
