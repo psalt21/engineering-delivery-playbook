@@ -64,10 +64,11 @@ A written process depends on people remembering it. I designed and built **a cus
 
 **Engineering highlights**
 
-- **State-machine lane enforcement.** Hard preconditions at the API layer. A ticket cannot enter Ready for Review without an attached Local Test Prove-It, and cannot enter Code Review until a human approves it. The rule holds for the UI, a script, or an agent.
-- **Event-driven automation.** Typed webhooks trigger reviews, rework handoffs, and dev-environment verification loops. Handlers are idempotent, and every transition records its actor so automation can tell human moves from bot moves and avoid loops.
-- **Full-lifecycle observability.** Linked PRs, merge SHAs, CI status, verification videos with caption tracks, and an audit trail in one view.
-- **Continuous evolution.** The tracker is owned in-house, so every delivery bottleneck can become a new guard, metric, or automation.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/engineering-highlights-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/engineering-highlights-light.png">
+  <img alt="Engineering highlights, four pillars: API State-Machine Gates (Enforcement): hard preconditions at the API layer block invalid lane jumps from the UI, scripts, or AI agents alike. Idempotent Webhooks (Automation): typed events trigger reviews, rework, and dev checks while actor tracking prevents bot self-trigger loops. Single-Pane Audit Trail (Observability): linked PRs, merge SHAs, CI status, captioned Prove-It videos, and transition logs live on one ticket. Owned In-House (Extensibility): every recurring delivery bottleneck turns into a new API guard, metric, or automated workflow." src="docs/diagrams/engineering-highlights-light.png" width="100%">
+</picture>
 
 The conceptual contract is in [`templates/tracker-webhook-contract.md`](templates/tracker-webhook-contract.md).
 
