@@ -83,26 +83,35 @@ I onboard an AI agent the way I onboard a strong engineer, then hold it to the s
 
 How the handoffs work:
 
-1. A human moves a ticket or approves a gate.
-2. The tracker emits a typed webhook (`STATUS_CHANGED`, `PR_LINKED`, `PROVE_IT_ATTACHED`).
-3. The agent re-reads the ticket through the API, then opens or updates a PR and runs QA and security checks.
-4. It uploads its Prove-It video and captions, posts a structured comment, and requests the next lane.
-5. **The API rejects the move if preconditions are not met.** The agent is told what is missing and cannot skip it.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/handoff-loop-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/handoff-loop-light.png">
+  <img alt="Event-driven handoff loop: 1) a human moves a ticket or approves a gate; 2) the tracker API emits a typed webhook (STATUS_CHANGED, PR_LINKED, PROVE_IT_ATTACHED); 3) the AI agent re-reads the ticket via the API, opens or updates the PR, and runs QA and security checks; 4) the AI agent uploads the Prove-It video and captions, posts a comment, and requests the next lane; 5) the API gate validates preconditions: if they pass, the ticket moves to the next lane; if not, the API returns 422 PRECONDITION_FAILED and the work loops back to step 3 to fix and retry." src="docs/diagrams/handoff-loop-light.png" width="100%">
+</picture>
 
-The key design choice is that **the rules live in the API, not in the prompt.** A prompt can be misread or ignored. A rejected state transition cannot.
+> [!IMPORTANT]
+> **The rules live in the API, not in the prompt.** A prompt can be misread or ignored. A rejected state transition cannot.
 
 ## Operating rules
 
-1. **No spec, no build.** No written acceptance criteria, no work.
-2. **One spec, one small change.** If a PR is hard to review, split it.
-3. **Machines first.** Humans review after automated gates pass.
-4. **Verify behavior, then review code.**
-5. **Authors own AI output.** Read it, run it, and be able to explain it.
-6. **Reviews check quality, not scope.** Scope changes go back to the spec.
-7. **Fixes land on the same PR.** Rework keeps its context and approvals.
-8. **Humans gate releases.** Automation prepares; a person approves.
-9. **Record decisions where the work lives.** Specs, approvals, and videos link from the ticket.
-10. **Learn from escapes.** When a defect gets through, tighten the gate that should have caught it.
+### Before & during build
+
+- **No spec, no build.** No written acceptance criteria, no work.
+- **One spec, one small change.** If a PR is hard to review, split it.
+- **Authors own AI output.** Read it, run it, and be able to explain it.
+
+### Verification & review
+
+- **Machines first.** Humans review after automated gates pass.
+- **Verify behavior, then review code.**
+- **Reviews check quality, not scope.** Scope changes go back to the spec.
+- **Fixes land on the same PR.** Rework keeps its context and approvals.
+
+### Shipping & learning
+
+- **Humans gate releases.** Automation prepares; a person approves.
+- **Record decisions where the work lives.** Specs, approvals, and videos link from the ticket.
+- **Learn from escapes.** When a defect gets through, tighten the gate that should have caught it.
 
 ## Templates
 
