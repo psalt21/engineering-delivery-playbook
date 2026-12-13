@@ -105,20 +105,31 @@ How the handoffs work:
 
 ## Why the human side matters more now
 
-Once a team embraces AI-assisted development and a process that guides the flow, the gates above make metrics easier to gather and reliably a given. Lead time, rework rate, and proof of behavior come from the system, not from chasing people for updates.
+Once a team embraces AI-assisted development and a process that guides the flow, the gates above make metrics easier to gather and reliably a given. That moves the bottleneck.
 
-That moves the bottleneck. When the data is dependable, what still slows delivery is human communication and disorganization: unclear intent, missed handoffs, and unspoken concerns. It also leaves more room than ever to deal with them.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/human-side-shift-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/human-side-shift-light.png">
+  <img alt="The bottleneck moves. The gates make data a given: lead time, rework rate, and proof of behavior come from the system, not from chasing people for updates. The new bottleneck is human communication and disorganization: unclear intent, missed handoffs, and unspoken concerns, and dependable data leaves more room than ever to deal with them." src="docs/diagrams/human-side-shift-light.png" width="360">
+</picture>
 
 "Feelings" here doesn't mean being emotional. It means human signals that surface problems before dashboards do:
 
-| Signal | What it looks like | What it often means |
-| --- | --- | --- |
-| **Hesitation** | A long pause before "yes, that's ready" | The spec has a gap nobody wants to name |
-| **Friction** | The same handoff stalls again and again | A gate, owner, or expectation is unclear |
-| **Alignment** | People describe "done" differently | Acceptance criteria aren't shared yet |
-| **Morale** | Quiet standups, shrinking questions | Someone doesn't feel safe raising a risk |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/human-signals-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/human-signals-light.png">
+  <img alt="Four human signals. Hesitation looks like a long pause before yes, that's ready, and often means the spec has a gap nobody wants to name. Friction looks like the same handoff stalling again and again, and often means a gate, owner, or expectation is unclear. Alignment issues look like people describing done differently, and often mean acceptance criteria aren't shared yet. Morale issues look like quiet standups and shrinking questions, and often mean someone doesn't feel safe raising a risk." src="docs/diagrams/human-signals-light.png" width="360">
+</picture>
 
-Reliable data says what happened. These signals say why, and what's about to happen. Read the numbers alongside what you see and hear, then fix the process, not the person. Pairing the two takes software delivery effectiveness to the next level.
+Reliable data says what happened. These signals say why, and what's about to happen.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/human-side-pairing-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/human-side-pairing-light.png">
+  <img alt="Reliable data shows what happened, plus human signals show why and what's next, equals better output: read the numbers alongside what you see and hear, then fix the process, not the person." src="docs/diagrams/human-side-pairing-light.png" width="360">
+</picture>
+
+Pairing the two takes software delivery effectiveness to the next level.
 
 ## Companion Engineering Showcase: RadDash
 
