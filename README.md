@@ -12,6 +12,8 @@ Follow a Friday-afternoon pull request in three steps and watch the API stop an 
 
 **Autonomous AI assistants such as Grok Bot and cloud coding agents work as accountable individual contributors.** They are taught the tracker's API rules, and the API enforces the gates instead of hoping a prompt gets obeyed.
 
+**The payoff is human.** Reliable gates make delivery data a given, which leaves more room than ever for what no dashboard covers: communication, alignment, and morale. [Why that matters →](#why-the-human-side-matters-more-now)
+
 ---
 
 ## The problem
@@ -100,6 +102,23 @@ How the handoffs work:
   <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/operating-rules-light.png">
   <img alt="Operating rules across the delivery lifecycle. 01 Build, Before & during build: No spec, no build. No written acceptance criteria, no work. One spec, one small change. If a PR is hard to review, split it. Authors own AI output. Read it, run it, and be able to explain it. 02 Verify, Verification & review: Machines first. Humans review after automated gates pass. Verify behavior, then review code. Watch the proof before reading the diff. Reviews check quality, not scope. Scope changes go back to the spec. Fixes land on the same PR. Rework keeps its context and approvals. 03 Ship, Shipping & learning: Humans gate releases. Automation prepares; a person approves. Record decisions where work lives. Specs, approvals, and videos link from the ticket. Learn from escapes. When a defect gets through, tighten the gate that should have caught it." src="docs/diagrams/operating-rules-light.png" width="100%">
 </picture>
+
+## Why the human side matters more now
+
+Once a team embraces AI-assisted development and a process that guides the flow, the gates above make metrics easier to gather and reliably a given. Lead time, rework rate, and proof of behavior come from the system, not from chasing people for updates.
+
+That moves the bottleneck. When the data is dependable, what still slows delivery is human communication and disorganization: unclear intent, missed handoffs, and unspoken concerns. It also leaves more room than ever to deal with them.
+
+"Feelings" here doesn't mean being emotional. It means human signals that surface problems before dashboards do:
+
+| Signal | What it looks like | What it often means |
+| --- | --- | --- |
+| **Hesitation** | A long pause before "yes, that's ready" | The spec has a gap nobody wants to name |
+| **Friction** | The same handoff stalls again and again | A gate, owner, or expectation is unclear |
+| **Alignment** | People describe "done" differently | Acceptance criteria aren't shared yet |
+| **Morale** | Quiet standups, shrinking questions | Someone doesn't feel safe raising a risk |
+
+Reliable data says what happened. These signals say why, and what's about to happen. Read the numbers alongside what you see and hear, then fix the process, not the person. Pairing the two takes software delivery effectiveness to the next level.
 
 ## Companion Engineering Showcase: RadDash
 
