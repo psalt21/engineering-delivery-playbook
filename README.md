@@ -39,10 +39,11 @@ Faster generation moves the bottleneck to specification, verification, and revie
 
 Review pain usually comes from mixing two questions. Answer each one with the right evidence and the right person:
 
-<p>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/compare-prove-it-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/compare-prove-it-light.png"><img alt="3 Prove it works: “Does it do what we asked?” Answered by the product owner or requester, a human. Evidence: watching a short narrated recording." src="docs/cards/compare-prove-it-light.png" width="320"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/compare-code-review-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/compare-code-review-light.png"><img alt="4 Code review: “Is it safe, maintainable, and well tested?” Answered by a reviewer, a human or an AI agent. Evidence: reading the code for architecture, security, and test depth." src="docs/cards/compare-code-review-light.png" width="320"></picture>
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/prove-it-before-review-approved-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/prove-it-before-review-approved-light.png">
+  <img alt="Two separate questions answered in order: first, before code review, the product owner or requester answers “Does it do what we asked?” by watching a short narrated Visual Prove-It recording; once behavior is approved, code review answers “Is it safe, maintainable, and well tested?” by a human or AI reviewer reading the code" src="docs/diagrams/prove-it-before-review-approved-light.png" width="100%">
+</picture>
 
 <p>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/why-caught-early-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/why-caught-early-light.png"><img alt="Caught early: wrong behavior is caught before anyone reads code." src="docs/cards/why-caught-early-light.png" width="206"></picture>
