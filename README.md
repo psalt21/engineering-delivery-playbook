@@ -2,10 +2,6 @@
 
 [![CI](https://github.com/psalt21/engineering-delivery-playbook/actions/workflows/ci.yml/badge.svg)](https://github.com/psalt21/engineering-delivery-playbook/actions/workflows/ci.yml)
 
-### [▶ Try the 30-second guided walkthrough](https://psalt21.github.io/engineering-delivery-playbook/)
-
-Follow a Friday-afternoon pull request in three steps and watch the API stop an AI agent from skipping Prove-It or approving its own work. Runs in your browser. Nothing to install.
-
 **This is not theory.** It is the delivery system I run, backed by a custom API-first delivery tracker I built to enforce it in software.
 
 **It manages people and AI tools the same way:** written specs, automated quality gates, recorded proof of behavior, and human approval at the points that matter.
@@ -148,10 +144,6 @@ To enforce this playbook in production, I built **RadDash**, a custom API-first 
 
 ## Reference implementation
 
-### [▶ 30-second guided walkthrough](https://psalt21.github.io/engineering-delivery-playbook/)
-
-A 3-step guided story walks a sample ticket (`TKT-142 · Fix billing CSV export`) through a realistic Friday-afternoon pull request, one primary action at a time. The AI agent tries to skip proof and is rejected with a `422`; it tries to approve its own work and is rejected with a `403`; a human then ships it to Done. An optional collapsed sandbox at the bottom lets you act as a Human, an AI Agent, or CI, try any lane, and replay a duplicate webhook to watch idempotency suppress it. Every decision is computed in your browser by the real engine, compiled from [`examples/gate-engine/src/gate-engine.ts`](examples/gate-engine/src/gate-engine.ts).
-
 [`examples/gate-engine/`](examples/gate-engine/) is a small TypeScript implementation of the gate rules, with unit tests run in [CI](https://github.com/psalt21/engineering-delivery-playbook/actions/workflows/ci.yml). It covers the typed lane state machine, structured `PRECONDITION_FAILED` and `UNAUTHORIZED_ACTOR` rejections, and webhook idempotency with self-trigger loop prevention.
 
 ## Trade-offs & When to Bend the Rules
@@ -166,7 +158,7 @@ No process fits every situation. These are the exceptions I plan for, and the gu
 
 Small teams can merge stages. Regulated environments may add gates such as formal security sign-off. What carries over: each gate answers one question and is owned by whoever is best placed to answer it.
 
-This repository contains the process, reusable templates, and a small, sanitized TypeScript [reference implementation of the gate engine](examples/gate-engine/) with a [live guided walkthrough](https://psalt21.github.io/engineering-delivery-playbook/). It contains no proprietary company code, tooling, or data.
+This repository contains the process, reusable templates, and a small, sanitized TypeScript [reference implementation of the gate engine](examples/gate-engine/). It contains no proprietary company code, tooling, or data.
 
 ## License
 
