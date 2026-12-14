@@ -44,8 +44,6 @@ Review pain usually comes from mixing two questions. Answer each one with the ri
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/compare-code-review-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/compare-code-review-light.png"><img alt="4 Code review: “Is it safe, maintainable, and well tested?” Answered by a reviewer, a human or an AI agent. Evidence: reading the code for architecture, security, and test depth." src="docs/cards/compare-code-review-light.png" width="320"></picture>
 </p>
 
-Code review starts only after the behavior is approved.
-
 <p>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/why-caught-early-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/why-caught-early-light.png"><img alt="Caught early: wrong behavior is caught before anyone reads code." src="docs/cards/why-caught-early-light.png" width="206"></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/why-behavior-approved-first-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/why-behavior-approved-first-light.png"><img alt="Behavior approved first: code review starts only after the behavior is approved, so reviewers can focus on the code." src="docs/cards/why-behavior-approved-first-light.png" width="206"></picture>
