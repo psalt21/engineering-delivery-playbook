@@ -54,6 +54,7 @@ Behavior is already approved. Do not re-open requirements here.
 - [ ] Fixes were made on this PR, not deferred to a follow-up without a ticket.
 - [ ] Release includes only changes that have cleared every gate.
 - [ ] Rollback path is documented.
+- [ ] After merge to dev, the change is proven again on the live dev app.
 - [ ] Post-deploy check completed in the target environment.
 
 ## Reviewer notes
