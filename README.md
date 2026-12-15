@@ -102,12 +102,10 @@ How the handoffs work:
 > [!IMPORTANT]
 > **The rules live in the API, not in the prompt.** A prompt can be misread or ignored. A rejected state transition cannot.
 
-## Operating rules
+## Team rules
 
 <p>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/rules-build-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/rules-build-light.png"><img alt="Build, before and during the build: No spec, no build. No written acceptance criteria, no work. One spec, one small change. If a PR is hard to review, split it. Authors own AI output. Read it, run it, and be able to explain it." src="docs/cards/rules-build-light.png" width="300"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/rules-verify-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/rules-verify-light.png"><img alt="Verify, verification and review: Automated checks first. Humans review after the automated gates pass. Verify behavior, then review code. Watch the proof before reading the diff. Reviews check quality, not scope. Scope changes go back to the spec. Fixes land on the same PR. Rework keeps its context and approvals." src="docs/cards/rules-verify-light.png" width="300"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/rules-ship-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/rules-ship-light.png"><img alt="Ship, shipping and learning: Humans gate releases. Automation prepares; a person approves. Record decisions where work lives. Specs, approvals, and videos link from the ticket. Close the gap. When a bug gets through, add or tighten the check that would have caught it." src="docs/cards/rules-ship-light.png" width="300"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/team-rules-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/team-rules-light.png"><img alt="Team rules: One spec, one small change. If a PR is hard to review, split it. Authors own AI output. Read it, run it, and be able to explain it. Reviews check quality, not scope. Scope changes go back to the spec. Fixes land on the same PR. Rework keeps its context and approvals." src="docs/cards/team-rules-light.png" width="420"></picture>
 </p>
 
 ## Why the human side matters more now
