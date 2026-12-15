@@ -102,12 +102,6 @@ How the handoffs work:
 > [!IMPORTANT]
 > **The rules live in the API, not in the prompt.** A prompt can be misread or ignored. A rejected state transition cannot.
 
-## Team rules
-
-<p>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/team-rules-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/team-rules-light.png"><img alt="Team rules: One spec, one small change. If a PR is hard to review, split it. Authors own AI output. Read it, run it, and be able to explain it. Reviews check quality, not scope. Scope changes go back to the spec. Fixes land on the same PR. Rework keeps its context and approvals." src="docs/cards/team-rules-light.png" width="420"></picture>
-</p>
-
 ## Why the human side matters more now
 
 With AI-assisted development and a gated process, metrics are easy to get, so the bottleneck moves to communication. Lead time, rework rate, and proof of behavior come from the system instead of from chasing people for updates. That leaves more room than ever to deal with unclear intent, missed handoffs, and unspoken concerns.
@@ -115,10 +109,10 @@ With AI-assisted development and a gated process, metrics are easy to get, so th
 ## Templates
 
 <p>
-<a href="templates/feature-spec.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/template-feature-spec-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/template-feature-spec-light.png"><img alt="Template: Feature spec. A spec both humans and AI agents can act on. Open template." src="docs/cards/template-feature-spec-light.png" width="206"></picture></a>
-<a href="templates/prove-it-checklist.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/template-prove-it-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/template-prove-it-light.png"><img alt="Template: Prove-It checklist. Recording and approving visual verification. Open template." src="docs/cards/template-prove-it-light.png" width="206"></picture></a>
-<a href="templates/pr-review-gates.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/template-review-gates-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/template-review-gates-light.png"><img alt="Template: PR review gates. Automated and human review gates for a PR. Open template." src="docs/cards/template-review-gates-light.png" width="206"></picture></a>
-<a href="templates/tracker-webhook-contract.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/template-webhook-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/template-webhook-light.png"><img alt="Template: Webhook contract. Webhook payloads, handler flow, and API gate checks. Open template." src="docs/cards/template-webhook-light.png" width="206"></picture></a>
+<a href="templates/feature-spec.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/tile-feature-spec-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/tile-feature-spec-light.png"><img alt="Feature spec: Fill in the problem, users, acceptance criteria, edge cases, and test plan before work starts. Opens the template." src="docs/cards/tile-feature-spec-light.png" width="420"></picture></a>
+<a href="templates/prove-it-checklist.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/tile-prove-it-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/tile-prove-it-light.png"><img alt="Prove-It checklist: Prepare, record, and approve a short video that shows each acceptance criterion working. Opens the template." src="docs/cards/tile-prove-it-light.png" width="420"></picture></a>
+<a href="templates/pr-review-gates.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/tile-review-gates-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/tile-review-gates-light.png"><img alt="PR review gates: Checklists for each gate a PR passes: automated checks, behavior approval, code review, and release. Opens the template." src="docs/cards/tile-review-gates-light.png" width="420"></picture></a>
+<a href="templates/tracker-webhook-contract.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/cards/tile-webhook-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/cards/tile-webhook-light.png"><img alt="Webhook contract: Example webhook events, a safe handler flow, and the checks the tracker's API runs before a lane change. Opens the template." src="docs/cards/tile-webhook-light.png" width="420"></picture></a>
 </p>
 
 ## Reference implementation
